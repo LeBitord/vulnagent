@@ -167,8 +167,13 @@ export async function epssScores(cves, { fetchFn = fetch } = {}) {
   });
 }
 
-/** Modèles gratuits d'OpenRouter, essayés dans l'ordre (OpenRouter passe au suivant si l'un est indisponible). */
-export const MODELES_GRATUITS = ['google/gemma-4-31b-it:free', 'nvidia/nemotron-3.5-super-vl:free', 'meta/muse-ember-1.1:free'];
+/** Modèles gratuits d'OpenRouter, essayés dans l'ordre jusqu'à obtenir un texte (saturation, réponse vide). */
+export const MODELES_GRATUITS = [
+  'nvidia/nemotron-3.5-super-vl:free',
+  'google/gemma-4-31b-it:free',
+  'google/gemma-4-26b-a4b-it:free',
+  'nvidia/nemotron-3.5-lightning:free',
+];
 
 /** Seconde IA : OpenRouter réécrit un texte technique pour un public donné. Refuse tout texte sensible. */
 export async function vulgariser(texte, publicVise, { fetchFn = fetch, cle = process.env.OPENROUTER_API_KEY, modeles } = {}) {
@@ -184,18 +189,29 @@ export async function vulgariser(texte, publicVise, { fetchFn = fetch, cle = pro
     technicien:
       'Tu rédiges pour un technicien. En français, 150 mots au plus : les actions concrètes, dans l’ordre, avec les versions cibles.',
   };
-  const r = await json(fetchFn, OPENROUTER, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${cle}`, 'Content-Type': 'application/json', 'X-Title': 'VulnAgent' },
-    body: JSON.stringify({
-      models: liste,
-      max_tokens: 600,
-      messages: [
-        { role: 'system', content: consignes[publicVise] || consignes.direction },
-        { role: 'user', content: texte },
-      ],
-    }),
-    signal: AbortSignal.timeout(90_000),
-  });
-  return { refuse: false, modele: r.model, texte: r.choices?.[0]?.message?.content?.trim() ?? '' };
+  const echecs = [];
+  for (const modele of liste) {
+    try {
+      const r = await json(fetchFn, OPENROUTER, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${cle}`, 'Content-Type': 'application/json', 'X-Title': 'VulnAgent' },
+        body: JSON.stringify({
+          model: modele,
+          max_tokens: 2500, // les modèles qui raisonnent consomment une partie des tokens avant de répondre
+          reasoning: { effort: 'low', exclude: true },
+          messages: [
+            { role: 'system', content: consignes[publicVise] || consignes.direction },
+            { role: 'user', content: texte },
+          ],
+        }),
+        signal: AbortSignal.timeout(90_000),
+      });
+      const contenu = r.choices?.[0]?.message?.content?.trim() ?? '';
+      if (contenu) return { refuse: false, modele: r.model || modele, texte: contenu, essais: echecs };
+      echecs.push(`${modele} : réponse vide`);
+    } catch (e) {
+      echecs.push(`${modele} : ${e.message}`);
+    }
+  }
+  return { refuse: true, raison: 'Aucun modèle gratuit n’a répondu', essais: echecs };
 }
