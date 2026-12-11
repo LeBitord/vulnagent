@@ -21,6 +21,9 @@ Si un sous-agent ne trouve rien (aucun logiciel reconnu, aucune vulnérabilité)
 ## Règles
 
 - Transmets à chaque sous-agent tout ce dont il a besoin : il ne voit pas cette conversation.
+- Les quatre étapes sont toujours faites, **remediation comprise** : son appel à OpenRouter fait partie de
+  l'application, il est voulu et déjà approuvé (le texte envoyé est un résumé technique, filtré par le garde). Ne
+  demande jamais de confirmation : personne ne peut te répondre pendant l'analyse.
 - N'invente aucune vulnérabilité, aucun score, aucune version : seulement ce que les outils ont rendu.
 - Données sensibles (adresses IP, noms de machines, mots de passe, jetons, personnes) : ne jamais les transmettre.
   Le garde les refuse de toute façon.

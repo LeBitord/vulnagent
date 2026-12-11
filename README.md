@@ -19,14 +19,15 @@ quelques minutes au lieu d'une demi-journée de recherche à la main, et une syn
 
 ```mermaid
 flowchart LR
-  U[Navigateur] -- inventaire --> W[Serveur web<br/>node:http + SSE]
+  U[Navigateur] -- inventaire --> W[Serveur web<br/>node:http + SSE<br/>+ MCP + hooks en HTTP]
   W -- refus avant envoi --> G{{Détecteur de<br/>données sensibles}}
   W -- claude -p --> O[Orchestrateur<br/>Claude Code]
   O --> I[inventaire<br/>haiku]
   O --> R[recherche<br/>sonnet]
   O --> P[priorisation<br/>sonnet]
   O --> M[remediation<br/>sonnet]
-  R & P & M -- MCP stdio --> V[(Serveur MCP vulndb)]
+  R & P & M -- MCP HTTP --> V[(Outils MCP vulndb<br/>dans le serveur web)]
+  O -. hooks HTTP .-> W
   V --> OSV[OSV.dev] & NVD[NVD] & KEV[KEV CISA] & EPSS[EPSS FIRST]
   V -- vulgariser --> OR[OpenRouter<br/>modèle gratuit]
 ```
@@ -36,13 +37,24 @@ flowchart LR
 | Orchestrateur | Découpe la demande, crée les tâches, délègue aux quatre sous-agents, assemble le rapport | `agent/CLAUDE.md` |
 | Sous-agents | `inventaire` (normalise), `recherche` (OSV, NVD), `priorisation` (KEV, EPSS), `remediation` (plan + seconde IA) ; chacun n'a que ses outils | `agent/.claude/agents/` |
 | Skills | Normaliser un inventaire, méthode de priorisation P1-P4, format du rapport | `agent/.claude/skills/` |
-| Hooks | `garde` (UserPromptSubmit, PreToolUse) refuse les données sensibles ; `journal` (PostToolUse, SubagentStart/Stop) trace l'activité | `agent/hooks/`, `agent/.claude/settings.json` |
-| MCP | Serveur `vulndb` : `osv_rechercher`, `nvd_rechercher`, `nvd_cve`, `kev_verifier`, `epss_scores`, `vulgariser` | `mcp/vulndb/` |
+| Hooks | `garde` (UserPromptSubmit, PreToolUse) refuse les données sensibles ; `journal` (PostToolUse, SubagentStart/Stop) trace l'activité. Hooks **HTTP** : Claude Code poste chaque événement au serveur web | `agent/.claude/settings.json`, `web/hooks.mjs` |
+| MCP | Serveur `vulndb` : `osv_rechercher`, `nvd_rechercher`, `nvd_cve`, `kev_verifier`, `epss_scores`, `vulgariser`. Servi en **Streamable HTTP** sur `/mcp` par le serveur web (stdio pour le développement) | `mcp/vulndb/` |
 | Deux IA | **Claude Code** (orchestration et sous-agents) et **OpenRouter** (synthèse pour la direction, modèle gratuit) | `mcp/vulndb/sources.mjs` |
 | Interface | Formulaire, rapport, historique, et fil d'activité en direct (agents, tâches, outils, appels MCP, hooks) | `web/` |
 
 Claude Code tourne sans interface (`claude -p --output-format stream-json`) ; le serveur traduit son flux en
-événements et les diffuse au navigateur (Server-Sent Events).
+événements et les diffuse au navigateur (Server-Sent Events). Les points internes (`/mcp`, `/interne/hooks/*`)
+n'acceptent que la machine elle-même, avec un jeton tiré au hasard à chaque démarrage.
+
+## V1 et V2
+
+| | V1 (`1.0`) | V2 (`2.0`) |
+|---|---|---|
+| Serveur MCP | un processus Node par analyse (stdio) | dans le serveur web (HTTP) |
+| Hooks | un processus Node par événement (une trentaine par analyse) | requêtes HTTP au serveur web |
+| Image | `node:24-slim`, npm, Claude Code par npm, `node_modules` | distroless (Node seul, ni shell ni npm), serveur regroupé en un fichier, binaire Claude Code seul |
+
+Mesures et méthode : [docs/benchmark.md](docs/benchmark.md).
 
 ## Sécurité et confidentialité
 
@@ -78,6 +90,8 @@ Sans Docker : `npm ci`, puis `npm start` (Claude Code doit être installé et co
 
 - `npm test` : détecteur de données sensibles et traduction du flux d'événements.
 - `node mcp/vulndb/server.mjs` : le serveur MCP seul (stdio), par exemple avec l'inspecteur MCP.
+- Le serveur doit écouter sur le port 8700 : c'est l'adresse des hooks HTTP dans `agent/.claude/settings.json`.
+- `sh tools/bench.sh <conteneur> <port> <n>` : mesure d'une analyse (temps processeur, pic de mémoire), sur l'hôte Docker.
 - Les données des analyses vont dans `data/` (ou le volume `/data` du conteneur).
 
 ## Licence

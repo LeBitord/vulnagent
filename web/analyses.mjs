@@ -9,18 +9,28 @@ import { createReadStream, existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
-import { creerTraducteur, evenementHook } from './evenements.mjs';
+import { creerTraducteur } from './evenements.mjs';
 
 const RACINE = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const DOSSIER_AGENT = join(RACINE, 'agent');
-const SERVEUR_MCP = join(RACINE, 'mcp', 'vulndb', 'server.mjs');
+
+// Claude Code n'a besoin ni de la clé OpenRouter ni des réglages du serveur : on ne lui transmet que le reste.
+function environnementClaude() {
+  const { OPENROUTER_API_KEY, OPENROUTER_MODELS, ...reste } = process.env;
+  return reste;
+}
 
 const OUTILS_INTEGRES = ['Agent', 'Task', 'Skill', 'TaskCreate', 'TaskUpdate', 'TaskList', 'TaskGet'];
 const OUTILS_MCP = ['osv_rechercher', 'nvd_rechercher', 'nvd_cve', 'kev_verifier', 'epss_scores', 'vulgariser'].map(
   (o) => `mcp__vulndb__${o}`,
 );
 
-export function creerAnalyses({ dossierDonnees, claude = process.env.CLAUDE_BIN || 'claude', modele = process.env.VULNAGENT_MODEL || 'sonnet', delaiMs = 20 * 60_000 } = {}) {
+/**
+ * @param {object} o
+ * @param {string} o.urlInterne adresse du serveur web vue de Claude Code (MCP et hooks en HTTP)
+ * @param {string} o.jeton secret partagé avec Claude Code pour les points internes (MCP, hooks)
+ */
+export function creerAnalyses({ dossierDonnees, urlInterne, jeton, claude = process.env.CLAUDE_BIN || 'claude', modele = process.env.VULNAGENT_MODEL || 'sonnet', delaiMs = 20 * 60_000 } = {}) {
   const dossierAnalyses = join(dossierDonnees, 'analyses');
   const bus = new EventEmitter();
   bus.setMaxListeners(100);
@@ -48,23 +58,10 @@ export function creerAnalyses({ dossierDonnees, claude = process.env.CLAUDE_BIN 
     await ecrireMeta(id, meta);
     await emettre(id, { type: 'statut', t: meta.debut, statut: 'en-cours' });
 
-    const configMcp = join(dossier, 'mcp.json');
-    await writeFile(
-      configMcp,
-      JSON.stringify({
-        mcpServers: {
-          vulndb: {
-            command: process.execPath,
-            args: [SERVEUR_MCP],
-            env: {
-              VULNAGENT_CACHE: join(dossierDonnees, 'cache'),
-              ...(process.env.OPENROUTER_API_KEY ? { OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY } : {}),
-              ...(process.env.OPENROUTER_MODELS ? { OPENROUTER_MODELS: process.env.OPENROUTER_MODELS } : {}),
-            },
-          },
-        },
-      }),
-    );
+    // V2 : le serveur MCP est servi par ce même processus, en HTTP ; Claude Code ne lance aucun autre programme.
+    const configMcp = JSON.stringify({
+      mcpServers: { vulndb: { type: 'http', url: `${urlInterne}/mcp`, headers: { 'X-VulnAgent-Jeton': jeton } } },
+    });
 
     const inventaire = await readFile(join(dossier, 'inventaire.txt'), 'utf8');
     const args = [
@@ -82,27 +79,11 @@ export function creerAnalyses({ dossierDonnees, claude = process.env.CLAUDE_BIN 
 
     const traduire = creerTraducteur();
     let fin = null;
-    let journalHooksLu = 0;
-    const lireHooks = async () => {
-      const chemin = join(dossier, 'hooks.jsonl');
-      if (!existsSync(chemin)) return;
-      const lignes = (await readFile(chemin, 'utf8')).split('\n').filter(Boolean);
-      for (const l of lignes.slice(journalHooksLu)) {
-        try {
-          await emettre(id, evenementHook(JSON.parse(l)));
-        } catch {
-          /* ligne incomplète : relue au prochain passage */
-          break;
-        }
-        journalHooksLu++;
-      }
-    };
-    const minuterieHooks = setInterval(() => lireHooks().catch(() => {}), 400);
 
     const code = await new Promise((resoudre) => {
       const enfant = spawn(claude, args, {
         cwd: DOSSIER_AGENT,
-        env: { ...process.env, VULNAGENT_RUN_DIR: dossier, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' },
+        env: { ...environnementClaude(), VULNAGENT_JETON: jeton, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' },
         stdio: ['ignore', 'pipe', 'pipe'],
       });
       const limite = setTimeout(() => enfant.kill('SIGTERM'), delaiMs);
@@ -135,8 +116,6 @@ export function creerAnalyses({ dossierDonnees, claude = process.env.CLAUDE_BIN 
       });
     });
 
-    clearInterval(minuterieHooks);
-    await lireHooks();
 
     const rapport = fin?.rapport ?? '';
     if (rapport) await writeFile(join(dossier, 'rapport.md'), rapport);
@@ -169,6 +148,10 @@ export function creerAnalyses({ dossierDonnees, claude = process.env.CLAUDE_BIN 
 
   return {
     bus,
+    /** Événement d'un hook HTTP : rattaché à l'analyse en cours (une seule à la fois). */
+    async hook(trace) {
+      if (enCours) await emettre(enCours, trace);
+    },
     async creer(inventaire) {
       const id = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14) + '-' + randomUUID().slice(0, 6);
       await mkdir(dossierDe(id), { recursive: true });

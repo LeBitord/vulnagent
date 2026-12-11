@@ -17,23 +17,105 @@
       "mcp__vulndb__epss_scores",
       "mcp__vulndb__vulgariser"
     ],
-    "deny": ["Bash", "Read", "Write", "Edit", "NotebookEdit", "Glob", "Grep", "WebFetch", "WebSearch"]
+    "deny": [
+      "Bash",
+      "Read",
+      "Write",
+      "Edit",
+      "NotebookEdit",
+      "Glob",
+      "Grep",
+      "WebFetch",
+      "WebSearch"
+    ]
   },
   "hooks": {
     "UserPromptSubmit": [
-      { "hooks": [{ "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/hooks/garde.mjs\"" }] }
+      {
+        "hooks": [
+          {
+            "type": "http",
+            "url": "http://127.0.0.1:8700/interne/hooks/garde",
+            "headers": {
+              "X-VulnAgent-Jeton": "$VULNAGENT_JETON"
+            },
+            "allowedEnvVars": [
+              "VULNAGENT_JETON"
+            ],
+            "timeout": 10
+          }
+        ]
+      }
     ],
     "PreToolUse": [
-      { "matcher": "mcp__vulndb__.*|Agent|Task", "hooks": [{ "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/hooks/garde.mjs\"" }] }
+      {
+        "matcher": "mcp__vulndb__.*|Agent|Task",
+        "hooks": [
+          {
+            "type": "http",
+            "url": "http://127.0.0.1:8700/interne/hooks/garde",
+            "headers": {
+              "X-VulnAgent-Jeton": "$VULNAGENT_JETON"
+            },
+            "allowedEnvVars": [
+              "VULNAGENT_JETON"
+            ],
+            "timeout": 10
+          }
+        ]
+      }
     ],
     "PostToolUse": [
-      { "matcher": "*", "hooks": [{ "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/hooks/journal.mjs\"" }] }
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "http",
+            "url": "http://127.0.0.1:8700/interne/hooks/journal",
+            "headers": {
+              "X-VulnAgent-Jeton": "$VULNAGENT_JETON"
+            },
+            "allowedEnvVars": [
+              "VULNAGENT_JETON"
+            ],
+            "timeout": 10
+          }
+        ]
+      }
     ],
     "SubagentStart": [
-      { "hooks": [{ "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/hooks/journal.mjs\"" }] }
+      {
+        "hooks": [
+          {
+            "type": "http",
+            "url": "http://127.0.0.1:8700/interne/hooks/journal",
+            "headers": {
+              "X-VulnAgent-Jeton": "$VULNAGENT_JETON"
+            },
+            "allowedEnvVars": [
+              "VULNAGENT_JETON"
+            ],
+            "timeout": 10
+          }
+        ]
+      }
     ],
     "SubagentStop": [
-      { "hooks": [{ "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/hooks/journal.mjs\"" }] }
+      {
+        "hooks": [
+          {
+            "type": "http",
+            "url": "http://127.0.0.1:8700/interne/hooks/journal",
+            "headers": {
+              "X-VulnAgent-Jeton": "$VULNAGENT_JETON"
+            },
+            "allowedEnvVars": [
+              "VULNAGENT_JETON"
+            ],
+            "timeout": 10
+          }
+        ]
+      }
     ]
   }
 }

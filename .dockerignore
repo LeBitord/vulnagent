@@ -4,5 +4,7 @@ data
 .github
 test
 docs
+tools
+dist
 *.md
 !agent/**/*.md
