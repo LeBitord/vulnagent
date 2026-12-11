@@ -3,19 +3,37 @@
 // Aucune dépendance de framework : node:http suffit, et garde l'image légère.
 
 import { createServer } from 'node:http';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { readFile } from 'node:fs/promises';
 import { dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { detecter } from '../shared/sensible.mjs';
 import { creerAnalyses } from './analyses.mjs';
+import { garde, journal } from './hooks.mjs';
+import { creerServeurMcp } from '../mcp/vulndb/outils.mjs';
 
 const ICI = dirname(fileURLToPath(import.meta.url));
 const PUBLIC = join(ICI, 'public');
 const MARKED = resolve(ICI, '..', 'node_modules', 'marked', 'lib', 'marked.esm.js');
 const PORT = Number(process.env.PORT || 8700);
 const TAILLE_MAX = 64 * 1024;
+const TAILLE_MAX_INTERNE = 16 * 1024 * 1024; // un hook PostToolUse porte la réponse entière d'un outil
 
-const analyses = creerAnalyses({ dossierDonnees: process.env.DATA_DIR || resolve(ICI, '..', 'data') });
+const DONNEES = process.env.DATA_DIR || resolve(ICI, '..', 'data');
+// Secret partagé avec Claude Code pour les points internes (MCP, hooks) : neuf à chaque démarrage, jamais écrit.
+const JETON = randomBytes(24).toString('hex');
+const analyses = creerAnalyses({ dossierDonnees: DONNEES, urlInterne: `http://127.0.0.1:${PORT}`, jeton: JETON });
+if (PORT !== 8700) console.warn('Attention : les hooks de agent/.claude/settings.json visent le port 8700.');
+
+/** Points internes : seulement depuis la machine elle-même, avec le jeton du processus. */
+function interneAutorise(req) {
+  const ip = req.socket.remoteAddress;
+  const local = ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1';
+  const recu = Buffer.from(String(req.headers['x-vulnagent-jeton'] ?? ''));
+  const attendu = Buffer.from(JETON);
+  return local && recu.length === attendu.length && timingSafeEqual(recu, attendu);
+}
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8' };
 const ENTETES_SURS = {
@@ -30,12 +48,12 @@ function envoyerJson(res, code, valeur) {
   res.end(JSON.stringify(valeur));
 }
 
-async function lireCorps(req) {
+async function lireCorps(req, max = TAILLE_MAX) {
   let taille = 0;
   const morceaux = [];
   for await (const m of req) {
     taille += m.length;
-    if (taille > TAILLE_MAX) throw Object.assign(new Error('Inventaire trop long (64 Ko au plus).'), { code: 413 });
+    if (taille > max) throw Object.assign(new Error('Inventaire trop long (64 Ko au plus).'), { code: 413 });
     morceaux.push(m);
   }
   return Buffer.concat(morceaux).toString('utf8');
@@ -62,6 +80,33 @@ const serveur = createServer(async (req, res) => {
         openrouter: Boolean(process.env.OPENROUTER_API_KEY),
         ...analyses.etat(),
       });
+    }
+    if (chemin === '/mcp' || chemin.startsWith('/interne/')) {
+      if (!interneAutorise(req)) return envoyerJson(res, 403, { erreur: 'réservé à Claude Code' });
+      if (chemin === '/mcp') {
+        if (req.method !== 'POST') return envoyerJson(res, 405, { erreur: 'POST seulement (MCP sans état)' });
+        // MCP « Streamable HTTP » sans session : un serveur léger par requête, dans ce même processus.
+        const corps = JSON.parse((await lireCorps(req, TAILLE_MAX_INTERNE)) || '{}');
+        const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
+        const mcp = creerServeurMcp({ dossierCache: join(DONNEES, 'cache') });
+        res.on('close', () => {
+          transport.close();
+          mcp.close();
+        });
+        await mcp.connect(transport);
+        return transport.handleRequest(req, res, corps);
+      }
+      if (req.method === 'POST' && (chemin === '/interne/hooks/garde' || chemin === '/interne/hooks/journal')) {
+        const evt = JSON.parse((await lireCorps(req, TAILLE_MAX_INTERNE)) || '{}');
+        if (chemin.endsWith('/garde')) {
+          const { reponse, trace } = garde(evt);
+          await analyses.hook(trace);
+          return envoyerJson(res, 200, reponse);
+        }
+        await analyses.hook(journal(evt));
+        return envoyerJson(res, 200, {});
+      }
+      return envoyerJson(res, 404, { erreur: 'introuvable' });
     }
     if (chemin === '/api/analyses' && req.method === 'POST') {
       const { inventaire } = JSON.parse((await lireCorps(req)) || '{}');
