@@ -1,0 +1,201 @@
+// Accès aux sources publiques de vulnérabilités (gratuites, sans clé) et à OpenRouter.
+// Chaque fonction reçoit `fetch` en option, pour être testée sans réseau.
+
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { detecter } from '../../shared/sensible.mjs';
+
+const OSV = 'https://api.osv.dev/v1';
+const NVD = 'https://services.nvd.nist.gov/rest/json/cves/2.0';
+const KEV = 'https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json';
+const EPSS = 'https://api.first.org/data/v1/epss';
+const OPENROUTER = 'https://openrouter.ai/api/v1/chat/completions';
+
+const AGENT_HTTP = 'VulnAgent/0.1 (projet de cours)';
+export const ECOSYSTEMES = [
+  'PyPI', 'npm', 'Maven', 'Go', 'crates.io', 'NuGet', 'Packagist', 'RubyGems', 'Hex', 'Pub',
+  'Debian', 'Ubuntu', 'Alpine', 'Rocky Linux', 'AlmaLinux', 'Red Hat', 'SUSE', 'Linux', 'GitHub Actions',
+];
+const CVE = /^CVE-\d{4}-\d{4,}$/i;
+
+async function json(fetchFn, url, init = {}) {
+  const r = await fetchFn(url, {
+    ...init,
+    headers: { 'User-Agent': AGENT_HTTP, Accept: 'application/json', ...(init.headers || {}) },
+    signal: init.signal ?? AbortSignal.timeout(30_000),
+  });
+  if (!r.ok) throw new Error(`${new URL(url).host} a répondu ${r.status}`);
+  return r.json();
+}
+
+/** Cache disque simple (clé → JSON), pour le catalogue KEV et les fiches NVD. */
+export function cacheDisque(dossier) {
+  return {
+    async lire(cle, ageMaxMs) {
+      if (!dossier) return null;
+      try {
+        const { t, v } = JSON.parse(await readFile(join(dossier, cle + '.json'), 'utf8'));
+        return Date.now() - t < ageMaxMs ? v : null;
+      } catch {
+        return null;
+      }
+    },
+    async ecrire(cle, v) {
+      if (!dossier) return;
+      await mkdir(dossier, { recursive: true });
+      await writeFile(join(dossier, cle + '.json'), JSON.stringify({ t: Date.now(), v }));
+    },
+  };
+}
+
+function versionsCorrigees(vuln) {
+  const fixes = new Set();
+  for (const a of vuln.affected || []) {
+    for (const r of a.ranges || []) for (const e of r.events || []) if (e.fixed) fixes.add(e.fixed);
+  }
+  return [...fixes].slice(0, 5);
+}
+
+/** OSV : vulnérabilités connues de paquets précis (nom, écosystème, version). */
+export async function osvRechercher(paquets, { fetchFn = fetch, maxDetails = 60 } = {}) {
+  const queries = paquets.map((p) => ({ package: { name: p.nom, ecosystem: p.ecosysteme }, version: p.version }));
+  const lot = await json(fetchFn, `${OSV}/querybatch`, { method: 'POST', body: JSON.stringify({ queries }) });
+  const ids = new Set();
+  (lot.results || []).forEach((r) => (r.vulns || []).forEach((v) => ids.add(v.id)));
+  const details = new Map();
+  for (const id of [...ids].slice(0, maxDetails)) {
+    try {
+      details.set(id, await json(fetchFn, `${OSV}/vulns/${encodeURIComponent(id)}`));
+    } catch {
+      details.set(id, { id });
+    }
+  }
+  return paquets.map((p, i) => {
+    const vulns = (lot.results?.[i]?.vulns || []).map(({ id }) => {
+      const d = details.get(id) || { id };
+      return {
+        id,
+        cve: [id, ...(d.aliases || [])].filter((a) => CVE.test(a)),
+        resume: d.summary || (d.details || '').slice(0, 300),
+        severite: (d.severity || []).map((s) => `${s.type} ${s.score}`),
+        versions_corrigees: versionsCorrigees(d),
+      };
+    });
+    return { ...p, nb_vulnerabilites: vulns.length, vulnerabilites: vulns, tronque: ids.size > maxDetails };
+  });
+}
+
+function ficheNvd(v) {
+  const c = v.cve;
+  const m = c.metrics || {};
+  const cvss = m.cvssMetricV40?.[0] || m.cvssMetricV31?.[0] || m.cvssMetricV30?.[0] || m.cvssMetricV2?.[0];
+  return {
+    cve: c.id,
+    publiee: c.published?.slice(0, 10),
+    score: cvss?.cvssData?.baseScore ?? null,
+    gravite: cvss?.cvssData?.baseSeverity ?? cvss?.baseSeverity ?? null,
+    vecteur: cvss?.cvssData?.vectorString ?? null,
+    description: (c.descriptions || []).find((d) => d.lang === 'en')?.value?.slice(0, 400) ?? '',
+  };
+}
+
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** NVD : score CVSS et description de CVE précises (5 requêtes par 30 s sans clé : on espace). */
+export async function nvdCve(cves, { fetchFn = fetch, cache = cacheDisque(null), espacementMs = 6500 } = {}) {
+  const sortie = [];
+  let premiere = true;
+  for (const id of cves.filter((c) => CVE.test(c)).slice(0, 10)) {
+    const cle = 'nvd-' + id.toUpperCase();
+    let fiche = await cache.lire(cle, 7 * 86_400_000);
+    if (!fiche) {
+      if (!premiere) await pause(espacementMs);
+      premiere = false;
+      try {
+        const r = await json(fetchFn, `${NVD}?cveId=${encodeURIComponent(id)}`);
+        fiche = r.vulnerabilities?.[0] ? ficheNvd(r.vulnerabilities[0]) : { cve: id, erreur: 'inconnue de la NVD' };
+        if (!fiche.erreur) await cache.ecrire(cle, fiche);
+      } catch (e) {
+        fiche = { cve: id, erreur: e.message };
+      }
+    }
+    sortie.push(fiche);
+  }
+  return sortie;
+}
+
+/** NVD : recherche par mot-clé, pour un logiciel hors des écosystèmes d'OSV (ex. « openssl 3.0.7 »). */
+export async function nvdRechercher(motcle, { fetchFn = fetch, max = 20 } = {}) {
+  const url = `${NVD}?keywordSearch=${encodeURIComponent(motcle)}&resultsPerPage=${max}`;
+  const r = await json(fetchFn, url);
+  return {
+    total: r.totalResults ?? 0,
+    resultats: (r.vulnerabilities || []).map(ficheNvd),
+  };
+}
+
+/** Catalogue KEV de la CISA : la CVE est-elle exploitée dans la nature ? */
+export async function kevVerifier(cves, { fetchFn = fetch, cache = cacheDisque(null) } = {}) {
+  let catalogue = await cache.lire('kev', 86_400_000);
+  if (!catalogue) {
+    const r = await json(fetchFn, KEV);
+    catalogue = Object.fromEntries(
+      (r.vulnerabilities || []).map((v) => [
+        v.cveID,
+        {
+          ajoutee: v.dateAdded,
+          echeance: v.dueDate,
+          rancongiciel: v.knownRansomwareCampaignUse === 'Known',
+          action: v.requiredAction,
+        },
+      ]),
+    );
+    await cache.ecrire('kev', catalogue);
+  }
+  return cves.map((c) => ({ cve: c, exploitee: Boolean(catalogue[c.toUpperCase()]), ...(catalogue[c.toUpperCase()] || {}) }));
+}
+
+/** EPSS (FIRST) : probabilité d'exploitation dans les 30 jours. */
+export async function epssScores(cves, { fetchFn = fetch } = {}) {
+  const valides = cves.filter((c) => CVE.test(c)).slice(0, 100);
+  if (valides.length === 0) return [];
+  const r = await json(fetchFn, `${EPSS}?cve=${valides.join(',')}`);
+  const parCve = new Map((r.data || []).map((d) => [d.cve, d]));
+  return valides.map((c) => {
+    const d = parCve.get(c.toUpperCase());
+    return d ? { cve: c, epss: Number(d.epss), centile: Number(d.percentile) } : { cve: c, epss: null };
+  });
+}
+
+/** Modèles gratuits d'OpenRouter, essayés dans l'ordre (OpenRouter passe au suivant si l'un est indisponible). */
+export const MODELES_GRATUITS = ['google/gemma-4-31b-it:free', 'nvidia/nemotron-3.5-super-vl:free', 'meta/muse-ember-1.1:free'];
+
+/** Seconde IA : OpenRouter réécrit un texte technique pour un public donné. Refuse tout texte sensible. */
+export async function vulgariser(texte, publicVise, { fetchFn = fetch, cle = process.env.OPENROUTER_API_KEY, modeles } = {}) {
+  const sensibles = detecter(texte);
+  if (sensibles.length) {
+    return { refuse: true, raison: 'Données sensibles dans le texte : ' + [...new Set(sensibles.map((s) => s.libelle))].join(', ') };
+  }
+  if (!cle) return { refuse: true, raison: "OPENROUTER_API_KEY n'est pas définie : synthèse OpenRouter indisponible." };
+  const liste = modeles || (process.env.OPENROUTER_MODELS ? process.env.OPENROUTER_MODELS.split(',') : MODELES_GRATUITS);
+  const consignes = {
+    direction:
+      "Tu rédiges pour une direction non technique. En français, 120 mots au plus : le risque pour l'activité, ce qu'il faut décider, dans quel délai. Pas de jargon, pas d'identifiant de CVE.",
+    technicien:
+      'Tu rédiges pour un technicien. En français, 150 mots au plus : les actions concrètes, dans l’ordre, avec les versions cibles.',
+  };
+  const r = await json(fetchFn, OPENROUTER, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${cle}`, 'Content-Type': 'application/json', 'X-Title': 'VulnAgent' },
+    body: JSON.stringify({
+      models: liste,
+      max_tokens: 600,
+      messages: [
+        { role: 'system', content: consignes[publicVise] || consignes.direction },
+        { role: 'user', content: texte },
+      ],
+    }),
+    signal: AbortSignal.timeout(90_000),
+  });
+  return { refuse: false, modele: r.model, texte: r.choices?.[0]?.message?.content?.trim() ?? '' };
+}

@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>VulnAgent — analyse de vulnérabilités</title>
+    <link rel="stylesheet" href="/style.css" />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23b4232a'/><path d='M9 10l7 13 7-13' stroke='white' stroke-width='3.2' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>" />
+  </head>
+  <body>
+    <a class="evitement" href="#demande">Aller au formulaire</a>
+    <header class="entete">
+      <div class="marque">
+        <span class="logo" aria-hidden="true">V</span>
+        <div>
+          <h1>VulnAgent</h1>
+          <p>Vos logiciels, leurs vulnérabilités connues, et quoi corriger d'abord.</p>
+        </div>
+      </div>
+      <div class="etat" id="etat" role="status" aria-live="polite"></div>
+    </header>
+
+    <main class="grille">
+      <section class="colonne" aria-labelledby="titre-demande">
+        <form id="demande" class="carte">
+          <h2 id="titre-demande">Nouvelle analyse</h2>
+          <label for="inventaire">Inventaire logiciel</label>
+          <p class="aide" id="aide-inventaire">
+            Une ligne par logiciel avec sa version (<code>jinja2==2.10</code>, <code>lodash@4.17.15</code>,
+            <code>openssl 3.0.7</code>), ou le contenu d'un fichier de dépendances. Les adresses IP, noms de machines,
+            mots de passe et données personnelles sont refusés avant tout envoi.
+          </p>
+          <textarea id="inventaire" name="inventaire" rows="10" spellcheck="false" required aria-describedby="aide-inventaire"></textarea>
+          <div class="actions">
+            <label class="bouton secondaire" for="fichier">Charger un fichier…</label>
+            <input type="file" id="fichier" accept=".txt,.json,.xml,.toml,.lock,.mod,.csv" class="cache" />
+            <button type="button" class="bouton secondaire" id="exemple">Exemple</button>
+            <button type="submit" class="bouton" id="lancer">Analyser</button>
+          </div>
+          <div id="refus" class="refus" role="alert" hidden></div>
+        </form>
+
+        <article id="rapport" class="carte rapport" aria-labelledby="titre-rapport" hidden>
+          <div class="rapport-tete">
+            <h2 id="titre-rapport">Rapport</h2>
+            <button type="button" class="bouton secondaire petit" id="telecharger">Télécharger (.md)</button>
+          </div>
+          <div id="rapport-corps" class="markdown"></div>
+        </article>
+
+        <section class="carte" aria-labelledby="titre-historique">
+          <h2 id="titre-historique">Analyses précédentes</h2>
+          <ul id="historique" class="historique"></ul>
+        </section>
+      </section>
+
+      <section class="colonne" aria-labelledby="titre-activite">
+        <div class="carte">
+          <div class="rapport-tete">
+            <h2 id="titre-activite">Activité des agents</h2>
+            <span id="compteurs" class="compteurs"></span>
+          </div>
+          <ol id="agents" class="agents"></ol>
+          <div class="filtres" role="group" aria-label="Filtrer le fil d'activité">
+            <button type="button" class="filtre actif" data-filtre="tout" aria-pressed="true">Tout</button>
+            <button type="button" class="filtre" data-filtre="outil" aria-pressed="false">Outils</button>
+            <button type="button" class="filtre" data-filtre="mcp" aria-pressed="false">MCP</button>
+            <button type="button" class="filtre" data-filtre="hook" aria-pressed="false">Hooks</button>
+            <button type="button" class="filtre" data-filtre="taches" aria-pressed="false">Tâches</button>
+          </div>
+          <ol id="fil" class="fil" aria-live="polite" aria-relevant="additions"></ol>
+        </div>
+      </section>
+    </main>
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>

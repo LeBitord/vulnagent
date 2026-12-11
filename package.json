@@ -1,0 +1,21 @@
+{
+  "name": "vulnagent",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Application multi-agent de gestion des vulnérabilités (projet du cours de prompt engineering)",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node web/server.mjs",
+    "mcp": "node mcp/vulndb/server.mjs",
+    "test": "node --test"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "marked": "^18.4.1",
+    "zod": "^4.6.7"
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "vulndb": {
+      "command": "node",
+      "args": ["../mcp/vulndb/server.mjs"]
+    }
+  }
+}

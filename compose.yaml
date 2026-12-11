@@ -1,0 +1,25 @@
+# docker compose up : l'interface démarre seule sur http://localhost:8700.
+# Les deux secrets viennent de l'environnement (ou d'un fichier d'environnement local non versionné, cf. README) ;
+# sans eux l'interface démarre quand même et signale ce qui manque.
+services:
+  vulnagent:
+    image: ${VULNAGENT_IMAGE:-lebitord/vulnagent:latest}
+    build: .
+    ports:
+      - "${VULNAGENT_PORT:-8700}:8700"
+    environment:
+      CLAUDE_CODE_OAUTH_TOKEN: ${CLAUDE_CODE_OAUTH_TOKEN:-}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      VULNAGENT_MODEL: ${VULNAGENT_MODEL:-sonnet}
+    volumes:
+      - vulnagent-data:/data
+    tmpfs:
+      - /tmp
+      - /home/node:uid=1000,gid=1000
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+
+volumes:
+  vulnagent-data:
