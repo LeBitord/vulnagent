@@ -191,6 +191,8 @@ function afficherRapport(md) {
   $('#resume').innerHTML = rep
     ? Object.entries(compte).map(([p, n]) => `<li><span class="prio ${p}">${p}</span><b>${n}</b><span class="lecteur"> CVE,</span><span class="detail">${sens[p]}</span></li>`).join('')
     : '';
+  // La ligne « Répartition » est reprise par les pastilles : masquée à l'écran, gardée dans le fichier téléchargé.
+  if (rep) $('#rapport-corps').querySelectorAll('li').forEach((li) => /^R[ée]partition\W*P1\s*=/i.test(li.textContent.trim()) && li.remove());
   $('#telecharger').onclick = () => {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([md], { type: 'text/markdown' }));

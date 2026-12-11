@@ -207,6 +207,11 @@ export async function vulgariser(texte, publicVise, { fetchFn = fetch, cle = pro
         signal: AbortSignal.timeout(90_000),
       });
       const contenu = r.choices?.[0]?.message?.content?.trim() ?? '';
+      // Un modèle qui raisonne peut épuiser ses tokens et couper sa réponse en pleine phrase : modèle suivant.
+      if (contenu && r.choices[0].finish_reason === 'length') {
+        echecs.push(`${modele} : réponse tronquée`);
+        continue;
+      }
       if (contenu) return { refuse: false, modele: r.model || modele, texte: contenu, essais: echecs };
       echecs.push(`${modele} : réponse vide`);
     } catch (e) {

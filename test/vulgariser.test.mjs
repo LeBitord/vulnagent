@@ -43,3 +43,13 @@ test('refuse un texte sensible sans rien appeler', async () => {
   assert.equal(r.refuse, true);
   assert.deepEqual(f.appels, []);
 });
+
+test('une réponse tronquée (finish_reason length) passe au modèle suivant', async () => {
+  const f = fauxFetch({
+    a: { status: 200, corps: { model: 'a', choices: [{ finish_reason: 'length', message: { content: 'Deux fa' } }] } },
+    b: { status: 200, corps: { model: 'b', choices: [{ finish_reason: 'stop', message: { content: 'Synthèse complète.' } }] } },
+  });
+  const r = await vulgariser(TEXTE, 'direction', { fetchFn: f.fetchFn, cle: 'test', modeles: ['a', 'b'] });
+  assert.equal(r.texte, 'Synthèse complète.');
+  assert.deepEqual(r.essais, ['a : réponse tronquée']);
+});
