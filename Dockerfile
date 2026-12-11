@@ -23,11 +23,14 @@ RUN npm install -g --no-fund --no-audit @anthropic-ai/claude-code@${CLAUDE_CODE_
 
 # --- Exécution : distroless (Node seul, ni shell ni gestionnaire de paquets), utilisateur non root ---
 FROM gcr.io/distroless/nodejs24-debian13:nonroot
+# Même utilisateur que la V1 (1000) : un volume de données créé par la V1 reste utilisable.
+USER 1000:1000
 WORKDIR /app
-COPY --from=construction --chown=65532:65532 /app /app
-COPY --from=construction --chown=65532:65532 /app/donnees /data
-COPY --chown=65532:65532 agent ./agent
+COPY --from=construction --chown=1000:1000 /app /app
+COPY --from=construction --chown=1000:1000 /app/donnees /data
+COPY --chown=1000:1000 agent ./agent
 ENV NODE_ENV=production \
+    HOME=/home/node \
     DATA_DIR=/data \
     PORT=8700 \
     CLAUDE_BIN=/app/claude \

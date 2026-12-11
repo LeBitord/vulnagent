@@ -15,7 +15,7 @@ services:
       - vulnagent-data:/data
     tmpfs:
       - /tmp
-      - /home/nonroot:uid=65532,gid=65532
+      - /home/node:uid=1000,gid=1000
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
