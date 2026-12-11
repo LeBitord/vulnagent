@@ -8,7 +8,7 @@
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23b4232a'/><path d='M9 10l7 13 7-13' stroke='white' stroke-width='3.2' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>" />
   </head>
   <body>
-    <a class="evitement" href="#demande">Aller au formulaire</a>
+    <a class="evitement" href="#inventaire">Aller au formulaire</a>
     <header class="entete">
       <div class="marque">
         <span class="logo" aria-hidden="true">V</span>
@@ -17,23 +17,29 @@
           <p>Vos logiciels, leurs vulnérabilités connues, et quoi corriger d'abord.</p>
         </div>
       </div>
-      <div class="etat" id="etat" role="status" aria-live="polite"></div>
+      <div class="etat" id="etat" aria-label="État des services"></div>
     </header>
+    <p id="annonce" class="lecteur" role="status" aria-live="polite"></p>
 
     <main class="grille">
       <section class="colonne" aria-labelledby="titre-demande">
-        <form id="demande" class="carte">
+        <form id="demande" class="carte" novalidate>
           <h2 id="titre-demande">Nouvelle analyse</h2>
           <label for="inventaire">Inventaire logiciel</label>
           <p class="aide" id="aide-inventaire">
             Une ligne par logiciel avec sa version (<code>jinja2==2.10</code>, <code>lodash@4.17.15</code>,
-            <code>openssl 3.0.7</code>), ou le contenu d'un fichier de dépendances. Les adresses IP, noms de machines,
-            mots de passe et données personnelles sont refusés avant tout envoi.
+            <code>openssl 3.0.7</code>), ou le contenu d'un fichier de dépendances. Les lignes qui commencent par
+            <code>#</code> sont des commentaires.
           </p>
-          <textarea id="inventaire" name="inventaire" rows="10" spellcheck="false" required aria-describedby="aide-inventaire"></textarea>
+          <textarea id="inventaire" name="inventaire" rows="9" spellcheck="false" aria-describedby="aide-inventaire garantie"
+            placeholder="django==3.2.0&#10;lodash@4.17.15&#10;openssl 3.0.7"></textarea>
+          <p class="garantie" id="garantie">
+            <span aria-hidden="true">🔒</span> Contrôlé avant tout envoi : une adresse IP, un nom de machine, un mot de
+            passe, une clé ou une donnée personnelle bloque la demande.
+          </p>
           <div class="actions">
+            <input type="file" id="fichier" accept=".txt,.json,.xml,.toml,.lock,.mod,.csv" class="lecteur" />
             <label class="bouton secondaire" for="fichier">Charger un fichier…</label>
-            <input type="file" id="fichier" accept=".txt,.json,.xml,.toml,.lock,.mod,.csv" class="cache" />
             <button type="button" class="bouton secondaire" id="exemple">Exemple</button>
             <button type="submit" class="bouton" id="lancer">Analyser</button>
           </div>
@@ -45,6 +51,7 @@
             <h2 id="titre-rapport">Rapport</h2>
             <button type="button" class="bouton secondaire petit" id="telecharger">Télécharger (.md)</button>
           </div>
+          <ul id="resume" class="resume" aria-label="Vulnérabilités par priorité"></ul>
           <div id="rapport-corps" class="markdown"></div>
         </article>
 
@@ -60,7 +67,11 @@
             <h2 id="titre-activite">Activité des agents</h2>
             <span id="compteurs" class="compteurs"></span>
           </div>
-          <ol id="agents" class="agents"></ol>
+          <p id="activite-vide" class="vide">
+            Lancez une analyse ou ouvrez-en une plus bas : chaque agent, ses appels d'outils, ses appels MCP et les hooks
+            qui les contrôlent s'affichent ici en direct.
+          </p>
+          <ol id="agents" class="agents" aria-label="Étapes de l'analyse"></ol>
           <div class="filtres" role="group" aria-label="Filtrer le fil d'activité">
             <button type="button" class="filtre actif" data-filtre="tout" aria-pressed="true">Tout</button>
             <button type="button" class="filtre" data-filtre="outil" aria-pressed="false">Outils</button>
@@ -68,10 +79,14 @@
             <button type="button" class="filtre" data-filtre="hook" aria-pressed="false">Hooks</button>
             <button type="button" class="filtre" data-filtre="taches" aria-pressed="false">Tâches</button>
           </div>
-          <ol id="fil" class="fil" aria-live="polite" aria-relevant="additions"></ol>
+          <ol id="fil" class="fil" aria-label="Fil d'activité" tabindex="0"></ol>
         </div>
       </section>
     </main>
+    <footer class="pied">
+      Sources : OSV.dev, NVD, catalogue KEV de la CISA, EPSS de FIRST. Les données de vulnérabilités sont publiques ;
+      vérifiez toujours un correctif avant de l'appliquer.
+    </footer>
     <script type="module" src="/app.js"></script>
   </body>
 </html>

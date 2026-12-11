@@ -31,6 +31,12 @@ marked.use({
 });
 
 let courante = null;
+let debut = null;
+let minuteur = null;
+const euros = (n, d = 2) => `${n.toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d })} $`;
+const annoncer = (texte) => { $('#annonce').textContent = texte; };
+const ETATS = { attente: 'en attente', 'en-cours': 'en cours…', fini: 'terminé' };
+const pluriel = (n, mot) => `${n} ${mot}${n > 1 ? 's' : ''}`;
 let flux = null;
 let stats = {};
 
@@ -62,7 +68,7 @@ async function chargerHistorique() {
   ul.innerHTML = liste
     .map(
       (a) => `<li><button type="button" data-id="${a.id}" aria-current="${a.id === courante}">
-        <span>${a.lignes} ligne${a.lignes > 1 ? 's' : ''} · ${libelles[a.statut] ?? a.statut}${a.cout_usd != null ? ` · ${a.cout_usd.toFixed(2)} $` : ''}</span>
+        <span><b>${echapper(a.apercu || pluriel(a.lignes, 'ligne'))}</b> <span class="date">${a.apercu ? `${pluriel(a.lignes, 'logiciel')} · ` : ''}${libelles[a.statut] ?? a.statut}${a.cout_usd != null ? ` · ${euros(a.cout_usd)}` : ''}</span></span>
         <span class="date">${new Date(a.creee).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}</span></button></li>`,
     )
     .join('');
@@ -71,11 +77,13 @@ async function chargerHistorique() {
 function dessinerAgents() {
   $('#agents').innerHTML = AGENTS.map((a) => {
     const s = stats[a.id] || { etat: 'attente', outils: 0, mcp: 0, hooks: 0 };
-    return `<li class="agent" data-etat="${s.etat}"><strong>${a.id}</strong><span class="role">${a.role}</span>
-      <div class="stats">${s.outils} outils · ${s.mcp} MCP · ${s.hooks} hooks</div></li>`;
+    return `<li class="agent" data-etat="${s.etat}"><span><strong>${a.id}</strong><span class="role">${a.role}</span></span>
+      <ul class="stats"><li>${pluriel(s.outils, 'outil')}</li><li>${s.mcp} MCP</li><li>${pluriel(s.hooks, 'hook')}</li></ul>
+      <span class="etat-agent">${ETATS[s.etat]}</span></li>`;
   }).join('');
   const total = Object.values(stats).reduce((acc, s) => ({ mcp: acc.mcp + s.mcp, hooks: acc.hooks + s.hooks, outils: acc.outils + s.outils }), { mcp: 0, hooks: 0, outils: 0 });
-  $('#compteurs').textContent = `${total.outils} appels d’outils, dont ${total.mcp} MCP · ${total.hooks} hooks`;
+  const duree = debut ? ` · ${Math.floor((Date.now() - debut) / 60000)} min ${String(Math.floor(((Date.now() - debut) / 1000) % 60)).padStart(2, '0')} s` : '';
+  $('#compteurs').textContent = `${pluriel(total.outils, 'appel')} d’outils, dont ${total.mcp} MCP · ${pluriel(total.hooks, 'hook')}${duree}`;
 }
 
 const stat = (agent) => (stats[agent] ??= { etat: 'attente', outils: 0, mcp: 0, hooks: 0 });
@@ -86,22 +94,23 @@ function ajouterAuFil(evt) {
   let classe = 'tout';
   switch (evt.type) {
     case 'statut':
-      quoi = `<span class="etiquette agent">début</span>analyse lancée`;
+      quoi = `<span class="etiquette etape">début</span>analyse lancée`;
       stat('orchestrateur').etat = 'en-cours';
       qui = 'vulnagent';
       break;
     case 'debut':
-      quoi = `<span class="etiquette agent">session</span>modèle ${echapper(evt.modele ?? '?')} · MCP ${echapper((evt.mcp || []).join(', ') || 'aucun')}`;
+      quoi = `<span class="etiquette etape">session</span>modèle ${echapper(evt.modele ?? '?')} · MCP ${echapper((evt.mcp || []).join(', ') || 'aucun')}`;
       qui = 'claude code';
       break;
     case 'agent_debut':
       stat(evt.agent).etat = 'en-cours';
-      quoi = `<span class="etiquette agent">délégation</span>${echapper(evt.par)} → ${echapper(evt.agent)} : ${echapper(evt.description)}`;
+      annoncer(`Étape en cours : ${evt.agent}`);
+      quoi = `<span class="etiquette etape">délégation</span>${echapper(evt.par)} → ${echapper(evt.agent)} : ${echapper(evt.description)}`;
       qui = evt.par;
       break;
     case 'agent_fin':
       stat(evt.agent).etat = 'fini';
-      quoi = `<span class="etiquette agent">rendu</span>${evt.erreur ? 'en erreur' : 'terminé'}`;
+      quoi = `<span class="etiquette etape">rendu</span>${evt.erreur ? 'en erreur' : 'terminé'}`;
       break;
     case 'outil':
       stat(evt.agent).outils++;
@@ -127,12 +136,13 @@ function ajouterAuFil(evt) {
       quoi = `<span class="etiquette taches">tâches</span>${evt.taches.map((t) => `${t.statut === 'completed' ? '☑' : t.statut === 'in_progress' ? '▶' : '☐'} ${echapper(t.contenu)}`).join(' · ')}`;
       break;
     case 'message':
-      quoi = echapper(evt.texte);
+      quoi = echapper(evt.texte.length > 280 ? `${evt.texte.slice(0, 280)}…` : evt.texte);
       break;
     case 'fin':
       if (stats.orchestrateur) stats.orchestrateur.etat = 'fini';
       qui = 'vulnagent';
-      quoi = `<span class="etiquette ${evt.statut === 'fini' ? 'taches' : 'refus'}">fin</span>${evt.statut === 'fini' ? 'rapport prêt' : `échec : ${echapper(evt.erreur ?? '')}`}${evt.duree_ms ? ` · ${Math.round(evt.duree_ms / 1000)} s` : ''}${evt.tours ? ` · ${evt.tours} tours` : ''}${evt.cout_usd != null ? ` · ${evt.cout_usd.toFixed(3)} $ (équivalent API)` : ''}`;
+      quoi = `<span class="etiquette ${evt.statut === 'fini' ? 'taches' : 'refus'}">fin</span>${evt.statut === 'fini' ? 'rapport prêt' : `échec : ${echapper(evt.erreur ?? '')}`}${evt.duree_ms ? ` · ${Math.round(evt.duree_ms / 1000)} s` : ''}${evt.tours ? ` · ${evt.tours} tours` : ''}${evt.cout_usd != null ? ` · ${euros(evt.cout_usd, 3)} (équivalent API)` : ''}`;
+      annoncer(evt.statut === 'fini' ? 'Analyse terminée, rapport prêt.' : 'Analyse en échec.');
       break;
     default:
       return;
@@ -173,6 +183,12 @@ function afficherRapport(md) {
     const p = td.textContent.trim().match(/^P([1-4])$/);
     if (p) td.innerHTML = `<span class="prio P${p[1]}">P${p[1]}</span>`;
   });
+  const compte = { P1: 0, P2: 0, P3: 0, P4: 0 };
+  $('#rapport-corps').querySelectorAll('.prio').forEach((e) => compte[e.textContent]++);
+  const sens = { P1: 'exploitée ou critique', P2: 'sous 30 jours', P3: 'sous 90 jours', P4: 'à surveiller' };
+  $('#resume').innerHTML = Object.values(compte).some(Boolean)
+    ? Object.entries(compte).map(([p, n]) => `<li><span class="prio ${p}">${p}</span><b>${n}</b><span class="detail">${sens[p]}</span></li>`).join('')
+    : '';
   $('#telecharger').onclick = () => {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([md], { type: 'text/markdown' }));
@@ -185,6 +201,9 @@ async function ouvrir(id) {
   courante = id;
   flux?.close();
   stats = {};
+  debut = null;
+  clearInterval(minuteur);
+  $('#activite-vide').hidden = true;
   $('#fil').innerHTML = '';
   dessinerAgents();
   const a = await (await fetch(`/api/analyses/${id}`)).json();
@@ -192,17 +211,37 @@ async function ouvrir(id) {
   flux = new EventSource(`/api/analyses/${id}/flux`);
   flux.onmessage = async (m) => {
     const evt = JSON.parse(m.data);
+    if (evt.type === 'statut' && evt.t && !debut) {
+      debut = Date.parse(evt.t);
+      if (Date.now() - debut < 30 * 60000) minuteur = setInterval(dessinerAgents, 1000);
+    }
     ajouterAuFil(evt);
     if (evt.type === 'fin') {
       flux.close();
+      clearInterval(minuteur);
+      debut = evt.duree_ms ? Date.now() - evt.duree_ms : null;
+      dessinerAgents();
+      debut = null;
+      occupe(false);
       const fini = await (await fetch(`/api/analyses/${id}`)).json();
       afficherRapport(fini.rapport);
-      $('#lancer').disabled = false;
       chargerHistorique();
       chargerEtat();
     }
   };
   chargerHistorique();
+}
+
+function occupe(oui) {
+  const b = $('#lancer');
+  b.disabled = oui;
+  b.setAttribute('aria-busy', String(oui));
+  b.textContent = oui ? 'Analyse en cours…' : 'Analyser';
+}
+
+function montrerRefus(html) {
+  $('#refus').innerHTML = html;
+  $('#refus').hidden = false;
 }
 
 $('#historique').addEventListener('click', (e) => {
@@ -219,17 +258,25 @@ $('#fichier').addEventListener('change', async (e) => {
   const f = e.target.files?.[0];
   if (!f) return;
   if (f.size > 64 * 1024) {
-    alert('Fichier trop gros (64 Ko au plus).');
+    montrerRefus('<strong>Fichier trop gros</strong> : 64 Ko au plus. Gardez seulement la liste des dépendances.');
+    e.target.value = '';
     return;
   }
+  $('#refus').hidden = true;
   $('#inventaire').value = await f.text();
+  e.target.value = '';
 });
 
 $('#demande').addEventListener('submit', async (e) => {
   e.preventDefault();
   const refus = $('#refus');
   refus.hidden = true;
-  $('#lancer').disabled = true;
+  if (!$('#inventaire').value.trim()) {
+    montrerRefus('<strong>Inventaire vide</strong> : saisissez au moins un logiciel avec sa version, ou cliquez sur «&nbsp;Exemple&nbsp;».');
+    $('#inventaire').focus();
+    return;
+  }
+  occupe(true);
   try {
     const r = await fetch('/api/analyses', {
       method: 'POST',
@@ -242,15 +289,17 @@ $('#demande').addEventListener('submit', async (e) => {
         Retirez-les puis relancez. Rien n’a été enregistré ni transmis.
         <ul>${corps.trouvailles.map((f) => `<li>Ligne ${f.ligne} : ${echapper(f.libelle)} (<code>${echapper(f.extrait)}</code>)</li>`).join('')}</ul>`;
       refus.hidden = false;
-      $('#lancer').disabled = false;
+      occupe(false);
+      $('#inventaire').focus();
       return;
     }
     if (!r.ok) throw new Error(corps.erreur || r.statusText);
+    annoncer('Analyse lancée.');
     await ouvrir(corps.id);
   } catch (err) {
     refus.innerHTML = `<strong>Échec :</strong> ${echapper(err.message)}`;
     refus.hidden = false;
-    $('#lancer').disabled = false;
+    occupe(false);
   }
 });
 

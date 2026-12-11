@@ -156,8 +156,11 @@ export function creerAnalyses({ dossierDonnees, urlInterne, jeton, claude = proc
       const id = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14) + '-' + randomUUID().slice(0, 6);
       await mkdir(dossierDe(id), { recursive: true });
       await writeFile(join(dossierDe(id), 'inventaire.txt'), inventaire);
-      const lignes = inventaire.split('\n').filter((l) => l.trim()).length;
-      await ecrireMeta(id, { id, creee: new Date().toISOString(), statut: 'en-attente', lignes });
+      const utiles = inventaire.split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
+      const lignes = utiles.length;
+      // Aperçu pour l'historique : les premiers noms de logiciels (l'inventaire a déjà passé le filtre des données sensibles).
+      const apercu = utiles.slice(0, 3).map((l) => l.split(/[=@:<>~!\s]/)[0].slice(0, 30)).join(', ') + (lignes > 3 ? '…' : '');
+      await ecrireMeta(id, { id, creee: new Date().toISOString(), statut: 'en-attente', lignes, apercu });
       file.push(id);
       setImmediate(suivante);
       return { id, position: file.length + (enCours ? 1 : 0) };
