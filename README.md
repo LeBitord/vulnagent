@@ -5,6 +5,8 @@ agents IA cherchent ses vulnérabilités connues, les priorisent et rédigent le
 
 Projet individuel du cours de prompt engineering (thème « VulnAgent »).
 
+Image Docker : [`lebitord/vulnagent`](https://hub.docker.com/r/lebitord/vulnagent) (`1.0` = V1, `latest`).
+
 ## Le besoin
 
 Une équipe qui maintient des applications reçoit des dizaines de CVE par mois. Le CVSS seul classe mal : une faille
@@ -67,7 +69,8 @@ Prérequis : Docker, un abonnement Claude (ou une clé API Anthropic), un compte
    OPENROUTER_API_KEY=...
    ```
 
-4. `docker compose up -d`, puis ouvrir <http://localhost:8700>.
+4. `docker compose up -d`, puis ouvrir <http://localhost:8700>. Compose télécharge l'image publiée
+   `lebitord/vulnagent:latest` ; `docker compose up -d --build` la reconstruit depuis les sources.
 
 Sans Docker : `npm ci`, puis `npm start` (Claude Code doit être installé et connecté).
 
