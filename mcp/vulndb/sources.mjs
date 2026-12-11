@@ -197,7 +197,7 @@ export async function vulgariser(texte, publicVise, { fetchFn = fetch, cle = pro
         headers: { Authorization: `Bearer ${cle}`, 'Content-Type': 'application/json', 'X-Title': 'VulnAgent' },
         body: JSON.stringify({
           model: modele,
-          max_tokens: 2500, // les modèles qui raisonnent consomment une partie des tokens avant de répondre
+          max_tokens: 8000, // les modèles qui raisonnent consomment de 400 à plus de 2 000 tokens avant de répondre (mesuré)
           reasoning: { effort: 'low', exclude: true },
           messages: [
             { role: 'system', content: consignes[publicVise] || consignes.direction },
