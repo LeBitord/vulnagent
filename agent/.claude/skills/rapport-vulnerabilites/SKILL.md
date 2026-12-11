@@ -10,7 +10,11 @@ Le rapport est en Markdown, en français, sans phrase d'introduction. Sections, 
 ## 1. Synthèse
 
 Trois à cinq puces : nombre de logiciels analysés, nombre de vulnérabilités, combien de P1 et P2, la première
-action à faire.
+action à faire. La première puce est **toujours**, à l'identique (l'interface la lit pour afficher le résumé) :
+
+`- **Répartition :** P1 = 2, P2 = 3, P3 = 59, P4 = 0`
+
+avec le nombre de CVE de chaque priorité, toutes comptées, même celles résumées dans le tableau.
 
 ## 2. Vulnérabilités priorisées
 
