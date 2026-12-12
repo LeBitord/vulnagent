@@ -13,6 +13,9 @@ export function creerTraducteur() {
   const taches = new Map(); // numéro → { contenu, statut } (outils TaskCreate / TaskUpdate)
   const creations = new Map(); // id de l'appel TaskCreate → intitulé, en attendant son numéro
   let initVu = false;
+  // Rapport rendu par l'agent remediation au format du skill (ligne « Répartition ») : c'est lui qui fait foi,
+  // l'orchestrateur ayant tendance à le réécrire. Sinon, la réponse finale de l'orchestrateur.
+  let rapportRemediation = '';
   const listeTaches = () => [...taches.values()];
 
   const agentDe = (parent) => (parent ? agentParOutil.get(parent) || 'sous-agent' : 'orchestrateur');
@@ -40,6 +43,11 @@ export function creerTraducteur() {
       const agent = agentDe(e.parent_tool_use_id);
       for (const c of e.message.content) {
         if (c.type === 'text' && c.text.trim()) {
+          // Les sous-agents tournent en arrière-plan : leur rapport se lit dans leurs propres messages.
+          if (agent === 'remediation' && /R[ée]partition\W*P1\s*=/i.test(c.text)) {
+            const debut = c.text.search(/^#{1,2} |^- \*\*R[ée]partition/m);
+            rapportRemediation = c.text.slice(Math.max(debut, 0)).trim();
+          }
           sortie.push({ type: 'message', t, agent, texte: resumer(c.text.trim(), 280) });
         } else if (c.type === 'tool_use') {
           if (c.name === 'Agent' || c.name === 'Task') {
@@ -108,7 +116,7 @@ export function creerTraducteur() {
         cout_usd: e.total_cost_usd ?? null,
         duree_ms: e.duration_ms ?? null,
         tours: e.num_turns ?? null,
-        rapport: typeof e.result === 'string' ? e.result : '',
+        rapport: rapportRemediation || (typeof e.result === 'string' ? e.result : ''),
       });
     }
     return sortie;

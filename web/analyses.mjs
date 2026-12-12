@@ -30,6 +30,17 @@ const OUTILS_MCP = ['osv_rechercher', 'nvd_rechercher', 'nvd_cve', 'kev_verifier
  * @param {string} o.urlInterne adresse du serveur web vue de Claude Code (MCP et hooks en HTTP)
  * @param {string} o.jeton secret partagé avec Claude Code pour les points internes (MCP, hooks)
  */
+/** Message d'échec lisible : la réponse d'erreur de Claude Code d'abord, sans les avertissements connus de stderr. */
+export function expliquerEchec(resultat, stderr) {
+  const res = (resultat || '').trim();
+  if (/hit your .*limit/i.test(res)) {
+    const reprise = res.match(/resets? (.+)$/i)?.[1];
+    return `Quota de l'abonnement Claude atteint${reprise ? ` (remise à zéro : ${reprise})` : ''}. Relancez l'analyse ensuite.`;
+  }
+  const utile = (stderr || '').split('\n').filter((l) => l.trim() && !/^Ignoring \d+ permissions\.allow entries/.test(l)).join('\n').trim();
+  return (res || utile || 'Claude Code s’est arrêté en erreur').slice(-600);
+}
+
 export function creerAnalyses({ dossierDonnees, urlInterne, jeton, claude = process.env.CLAUDE_BIN || 'claude', modele = process.env.VULNAGENT_MODEL || 'sonnet', delaiMs = 20 * 60_000 } = {}) {
   const dossierAnalyses = join(dossierDonnees, 'analyses');
   const bus = new EventEmitter();
@@ -117,14 +128,15 @@ export function creerAnalyses({ dossierDonnees, urlInterne, jeton, claude = proc
     });
 
 
-    const rapport = fin?.rapport ?? '';
-    if (rapport) await writeFile(join(dossier, 'rapport.md'), rapport);
     meta.statut = fin?.statut === 'ok' && code.code === 0 ? 'fini' : 'echec';
+    // En échec, le « résultat » de Claude Code est le message d'erreur (quota, accès…), pas un rapport.
+    const rapport = meta.statut === 'fini' ? (fin?.rapport ?? '') : '';
+    if (rapport) await writeFile(join(dossier, 'rapport.md'), rapport);
     meta.fin = new Date().toISOString();
     meta.cout_usd = fin?.cout_usd ?? null;
     meta.duree_ms = Date.parse(meta.fin) - Date.parse(meta.debut);
     meta.tours = fin?.tours ?? null;
-    if (meta.statut === 'echec') meta.erreur = (code.erreurs || 'Claude Code s’est arrêté en erreur').trim().slice(-600);
+    if (meta.statut === 'echec') meta.erreur = expliquerEchec(fin?.rapport, code.erreurs);
     await ecrireMeta(id, meta);
     const { rapport: _r, ...finSansRapport } = fin || { type: 'fin', t: meta.fin };
     await emettre(id, { ...finSansRapport, type: 'fin', duree_ms: meta.duree_ms, statut: meta.statut, erreur: meta.erreur ?? null, a_rapport: Boolean(rapport) });

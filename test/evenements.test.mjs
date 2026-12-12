@@ -41,3 +41,24 @@ test('un hook du journal devient un événement', () => {
   assert.equal(e.decision, 'refus');
   assert.equal(evenementHook({ hook: 'journal', evenement: 'Stop' }).agent, 'orchestrateur');
 });
+
+test('le rapport de remediation au format du skill fait foi', () => {
+  const traduire = creerTraducteur();
+  const rapport = '## 1. Synthèse\n\n- **Répartition :** P1 = 1, P2 = 0, P3 = 2, P4 = 0\n- suite';
+  const evts = [
+    assistant([{ type: 'tool_use', id: 'r1', name: 'Agent', input: { subagent_type: 'remediation' } }]),
+    assistant([{ type: 'text', text: 'Voici le rapport.\n\n' + rapport }], 'r1'),
+    { type: 'result', subtype: 'success', is_error: false, result: '# Autre rapport réécrit' },
+  ].flatMap(traduire);
+  assert.equal(evts.at(-1).rapport, rapport);
+});
+
+test('sans ligne Répartition, la réponse de l’orchestrateur est gardée', () => {
+  const traduire = creerTraducteur();
+  const evts = [
+    assistant([{ type: 'tool_use', id: 'r1', name: 'Agent', input: { subagent_type: 'remediation' } }]),
+    assistant([{ type: 'text', text: 'Plan seul' }], 'r1'),
+    { type: 'result', subtype: 'success', is_error: false, result: '# Rapport' },
+  ].flatMap(traduire);
+  assert.equal(evts.at(-1).rapport, '# Rapport');
+});

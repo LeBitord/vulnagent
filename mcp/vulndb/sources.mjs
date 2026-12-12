@@ -197,7 +197,7 @@ export async function vulgariser(texte, publicVise, { fetchFn = fetch, cle = pro
         headers: { Authorization: `Bearer ${cle}`, 'Content-Type': 'application/json', 'X-Title': 'VulnAgent' },
         body: JSON.stringify({
           model: modele,
-          max_tokens: 2500, // les modèles qui raisonnent consomment une partie des tokens avant de répondre
+          max_tokens: 8000, // les modèles qui raisonnent consomment de 400 à plus de 2 000 tokens avant de répondre (mesuré)
           reasoning: { effort: 'low', exclude: true },
           messages: [
             { role: 'system', content: consignes[publicVise] || consignes.direction },
@@ -207,6 +207,11 @@ export async function vulgariser(texte, publicVise, { fetchFn = fetch, cle = pro
         signal: AbortSignal.timeout(90_000),
       });
       const contenu = r.choices?.[0]?.message?.content?.trim() ?? '';
+      // Un modèle qui raisonne peut épuiser ses tokens et couper sa réponse en pleine phrase : modèle suivant.
+      if (contenu && r.choices[0].finish_reason === 'length') {
+        echecs.push(`${modele} : réponse tronquée`);
+        continue;
+      }
       if (contenu) return { refuse: false, modele: r.model || modele, texte: contenu, essais: echecs };
       echecs.push(`${modele} : réponse vide`);
     } catch (e) {

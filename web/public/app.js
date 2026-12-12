@@ -141,7 +141,7 @@ function ajouterAuFil(evt) {
     case 'fin':
       if (stats.orchestrateur) stats.orchestrateur.etat = 'fini';
       qui = 'vulnagent';
-      quoi = `<span class="etiquette ${evt.statut === 'fini' ? 'taches' : 'refus'}">fin</span>${evt.statut === 'fini' ? 'rapport prêt' : `échec : ${echapper(evt.erreur ?? '')}`}${evt.duree_ms ? ` · ${Math.round(evt.duree_ms / 1000)} s` : ''}${evt.tours ? ` · ${evt.tours} tours` : ''}${evt.cout_usd != null ? ` · ${euros(evt.cout_usd, 3)} (équivalent API)` : ''}`;
+      quoi = `<span class="etiquette ${evt.statut === 'fini' ? 'taches' : 'refus'}">fin</span>${evt.statut === 'fini' ? 'rapport prêt' : `échec : ${echapper(evt.erreur ?? '')}`}${evt.duree_ms ? ` · ${Math.round(evt.duree_ms / 1000)} s` : ''}${evt.tours ? ` · ${pluriel(evt.tours, 'tour')}` : ''}${evt.cout_usd != null ? ` · ${euros(evt.cout_usd, 3)} (équivalent API)` : ''}`;
       annoncer(evt.statut === 'fini' ? 'Analyse terminée, rapport prêt.' : 'Analyse en échec.');
       break;
     default:
@@ -183,12 +183,16 @@ function afficherRapport(md) {
     const p = td.textContent.trim().match(/^P([1-4])$/);
     if (p) td.innerHTML = `<span class="prio P${p[1]}">P${p[1]}</span>`;
   });
-  const compte = { P1: 0, P2: 0, P3: 0, P4: 0 };
-  $('#rapport-corps').querySelectorAll('.prio').forEach((e) => compte[e.textContent]++);
+  // Le skill rapport-vulnerabilites écrit une ligne fixe « Répartition : P1 = n, P2 = n, P3 = n, P4 = n » ;
+  // sans elle (anciens rapports), pas de résumé plutôt qu'un compte faux.
+  const rep = md.match(/R[ée]partition\W*P1\s*=\s*(\d+)\W+P2\s*=\s*(\d+)\W+P3\s*=\s*(\d+)\W+P4\s*=\s*(\d+)/i);
+  const compte = rep ? { P1: rep[1], P2: rep[2], P3: rep[3], P4: rep[4] } : {};
   const sens = { P1: 'exploitée ou critique', P2: 'sous 30 jours', P3: 'sous 90 jours', P4: 'à surveiller' };
-  $('#resume').innerHTML = Object.values(compte).some(Boolean)
-    ? Object.entries(compte).map(([p, n]) => `<li><span class="prio ${p}">${p}</span><b>${n}</b><span class="detail">${sens[p]}</span></li>`).join('')
+  $('#resume').innerHTML = rep
+    ? Object.entries(compte).map(([p, n]) => `<li><span class="prio ${p}">${p}</span><b>${n}</b><span class="lecteur"> CVE,</span><span class="detail">${sens[p]}</span></li>`).join('')
     : '';
+  // La ligne « Répartition » est reprise par les pastilles : masquée à l'écran, gardée dans le fichier téléchargé.
+  if (rep) $('#rapport-corps').querySelectorAll('li').forEach((li) => /^R[ée]partition\W*P1\s*=/i.test(li.textContent.trim()) && li.remove());
   $('#telecharger').onclick = () => {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([md], { type: 'text/markdown' }));
