@@ -5,7 +5,9 @@ agents IA cherchent ses vulnérabilités connues, les priorisent et rédigent le
 
 Projet individuel du cours de prompt engineering (thème « VulnAgent »).
 
-Image Docker : [`lebitord/vulnagent`](https://hub.docker.com/r/lebitord/vulnagent) (`1.0` = V1, `latest`).
+Image Docker : [`lebitord/vulnagent`](https://hub.docker.com/r/lebitord/vulnagent) (`1.0` = V1, `2.0` = V2 mesurée, `latest`).
+
+![Une analyse terminée : résumé des priorités, rapport et activité des cinq agents](docs/captures/analyse.png)
 
 ## Le besoin
 
@@ -14,6 +16,23 @@ notée 9,8 jamais exploitée passe devant une faille à 7,5 utilisée par des ra
 signaux publics et gratuits (CVSS, catalogue **KEV** de la CISA, **EPSS** de FIRST) pour répondre à la seule
 question utile : *quoi corriger d'abord, vers quelle version, dans quel délai*. Le gain : un rapport priorisé en
 quelques minutes au lieu d'une demi-journée de recherche à la main, et une synthèse lisible par la direction.
+
+## L'interface
+
+| | |
+|---|---|
+| ![Refus avant envoi d'un inventaire contenant une adresse IP et un mot de passe](docs/captures/refus.png) | ![Le rapport en thème sombre](docs/captures/rapport-sombre.png) |
+| **Refus avant tout envoi** : une adresse IP ou un mot de passe bloque la demande, rien n'est enregistré. | **Rapport** : répartition des priorités, tableau priorisé, plan de correction ; thème sombre automatique. |
+
+<img src="docs/captures/mobile.png" alt="Les étapes des agents sur un téléphone" width="260" align="right" />
+
+- **Étapes** : les cinq agents (orchestrateur, inventaire, recherche, priorisation, remédiation), chacun avec ses
+  appels d'outils, ses appels MCP et les hooks qui l'ont contrôlé, et son état en direct.
+- **Fil d'activité** filtrable (outils, MCP, hooks, tâches), durée écoulée, coût en équivalent API.
+- **Accessibilité** : navigation au clavier, annonces des grandes étapes aux lecteurs d'écran, contrastes AA,
+  mouvement réduit si le système le demande, mise en page mobile.
+
+<br clear="right" />
 
 ## Architecture
 
@@ -37,7 +56,7 @@ flowchart LR
 | Orchestrateur | Découpe la demande, crée les tâches, délègue aux quatre sous-agents, assemble le rapport | `agent/CLAUDE.md` |
 | Sous-agents | `inventaire` (normalise), `recherche` (OSV, NVD), `priorisation` (KEV, EPSS), `remediation` (plan + seconde IA) ; chacun n'a que ses outils | `agent/.claude/agents/` |
 | Skills | Normaliser un inventaire, méthode de priorisation P1-P4, format du rapport | `agent/.claude/skills/` |
-| Hooks | `garde` (UserPromptSubmit, PreToolUse) refuse les données sensibles ; `journal` (PostToolUse, SubagentStart/Stop) trace l'activité. Hooks **HTTP** : Claude Code poste chaque événement au serveur web | `agent/.claude/settings.json`, `web/hooks.mjs` |
+| Hooks | `garde` (UserPromptSubmit, PreToolUse) refuse les données sensibles et tout appel MCP hors du rôle de l'agent (l'orchestrateur délègue, il ne cherche pas lui-même) ; `journal` (PostToolUse, SubagentStart/Stop) trace l'activité. Hooks **HTTP** : Claude Code poste chaque événement au serveur web | `agent/.claude/settings.json`, `web/hooks.mjs` |
 | MCP | Serveur `vulndb` : `osv_rechercher`, `nvd_rechercher`, `nvd_cve`, `kev_verifier`, `epss_scores`, `vulgariser`. Servi en **Streamable HTTP** sur `/mcp` par le serveur web (stdio pour le développement) | `mcp/vulndb/` |
 | Deux IA | **Claude Code** (orchestration et sous-agents) et **OpenRouter** (synthèse pour la direction, modèle gratuit) | `mcp/vulndb/sources.mjs` |
 | Interface | Formulaire, rapport, historique, et fil d'activité en direct (agents, tâches, outils, appels MCP, hooks) | `web/` |
@@ -93,6 +112,7 @@ Sans Docker : `npm ci`, puis `npm start` (Claude Code doit être installé et co
 - Le serveur doit écouter sur le port 8700 : c'est l'adresse des hooks HTTP dans `agent/.claude/settings.json`.
 - `sh tools/bench.sh <conteneur> <port> <n>` : mesure d'une analyse (temps processeur, pic de mémoire), sur l'hôte Docker.
 - Les données des analyses vont dans `data/` (ou le volume `/data` du conteneur).
+- `node tools/captures.mjs <chrome-headless-shell> <url> <id-analyse>` : refait les captures de `docs/captures/` (Chrome for Testing sans interface, piloté par le protocole DevTools, sans dépendance).
 
 ## Licence
 

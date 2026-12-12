@@ -141,7 +141,7 @@ function ajouterAuFil(evt) {
     case 'fin':
       if (stats.orchestrateur) stats.orchestrateur.etat = 'fini';
       qui = 'vulnagent';
-      quoi = `<span class="etiquette ${evt.statut === 'fini' ? 'taches' : 'refus'}">fin</span>${evt.statut === 'fini' ? 'rapport prêt' : `échec : ${echapper(evt.erreur ?? '')}`}${evt.duree_ms ? ` · ${Math.round(evt.duree_ms / 1000)} s` : ''}${evt.tours ? ` · ${evt.tours} tours` : ''}${evt.cout_usd != null ? ` · ${euros(evt.cout_usd, 3)} (équivalent API)` : ''}`;
+      quoi = `<span class="etiquette ${evt.statut === 'fini' ? 'taches' : 'refus'}">fin</span>${evt.statut === 'fini' ? 'rapport prêt' : `échec : ${echapper(evt.erreur ?? '')}`}${evt.duree_ms ? ` · ${Math.round(evt.duree_ms / 1000)} s` : ''}${evt.tours ? ` · ${pluriel(evt.tours, 'tour')}` : ''}${evt.cout_usd != null ? ` · ${euros(evt.cout_usd, 3)} (équivalent API)` : ''}`;
       annoncer(evt.statut === 'fini' ? 'Analyse terminée, rapport prêt.' : 'Analyse en échec.');
       break;
     default:
