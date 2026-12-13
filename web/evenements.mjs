@@ -97,6 +97,10 @@ export function creerTraducteur() {
         const appel = outils.get(c.tool_use_id);
         if (!appel) continue;
         if (agentParOutil.has(c.tool_use_id)) {
+          // Un sous-agent lancé en arrière-plan rend tout de suite « Async agent launched… » : ce n'est pas sa fin.
+          // Sa fin réelle arrive par le hook SubagentStop (journal), que l'interface suit aussi.
+          const texte = Array.isArray(c.content) ? c.content.map((x) => x.text ?? '').join('') : String(c.content ?? '');
+          if (!c.is_error && /async agent launched|agentId\s*:/i.test(texte)) continue;
           sortie.push({ type: 'agent_fin', t, agent: agentParOutil.get(c.tool_use_id), erreur: Boolean(c.is_error) });
         } else if (appel.outil === 'TaskCreate') {
           const texte = Array.isArray(c.content) ? c.content.map((x) => x.text ?? '').join('') : String(c.content ?? '');
