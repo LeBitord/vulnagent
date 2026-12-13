@@ -10,7 +10,7 @@ import { dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { detecter } from '../shared/sensible.mjs';
 import { creerAnalyses } from './analyses.mjs';
-import { garde, journal } from './hooks.mjs';
+import { creerMemoire, garde, journal } from './hooks.mjs';
 import { creerServeurMcp } from '../mcp/vulndb/outils.mjs';
 
 const ICI = dirname(fileURLToPath(import.meta.url));
@@ -24,6 +24,7 @@ const DONNEES = process.env.DATA_DIR || resolve(ICI, '..', 'data');
 // Secret partagé avec Claude Code pour les points internes (MCP, hooks) : neuf à chaque démarrage, jamais écrit.
 const JETON = randomBytes(24).toString('hex');
 const analyses = creerAnalyses({ dossierDonnees: DONNEES, urlInterne: `http://127.0.0.1:${PORT}`, jeton: JETON });
+const memoire = creerMemoire(); // rendus des sous-agents, entre le journal et le garde (cf. hooks.mjs)
 if (PORT !== 8700) console.warn('Attention : les hooks de agent/.claude/settings.json visent le port 8700.');
 
 /** Points internes : seulement depuis la machine elle-même, avec le jeton du processus. */
@@ -99,11 +100,11 @@ const serveur = createServer(async (req, res) => {
       if (req.method === 'POST' && (chemin === '/interne/hooks/garde' || chemin === '/interne/hooks/journal')) {
         const evt = JSON.parse((await lireCorps(req, TAILLE_MAX_INTERNE)) || '{}');
         if (chemin.endsWith('/garde')) {
-          const { reponse, trace } = garde(evt);
+          const { reponse, trace } = garde(evt, memoire);
           await analyses.hook(trace);
           return envoyerJson(res, 200, reponse);
         }
-        await analyses.hook(journal(evt));
+        await analyses.hook(journal(evt, memoire));
         return envoyerJson(res, 200, {});
       }
       return envoyerJson(res, 404, { erreur: 'introuvable' });

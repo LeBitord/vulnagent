@@ -132,7 +132,7 @@ function ajouterAuFil(evt) {
       if (evt.evenement === 'SubagentStart') stat(evt.agent).etat = 'en-cours';
       if (evt.evenement === 'SubagentStop') stat(evt.agent).etat = 'fini';
       classe = 'hook';
-      quoi = `<span class="etiquette ${evt.decision === 'refus' ? 'refus' : 'hook'}">hook ${echapper(evt.hook)}</span>${echapper(evt.evenement)}${evt.outil ? ` · ${echapper(evt.outil)}` : ''}${evt.decision ? ` · ${evt.decision === 'refus' ? `refus (${echapper(evt.regles.join(', '))})` : 'accord'}` : ''}`;
+      quoi = `<span class="etiquette ${evt.decision === 'refus' ? 'refus' : 'hook'}">hook ${echapper(evt.hook)}</span>${echapper(evt.evenement)}${evt.outil ? ` · ${echapper(evt.outil)}` : ''}${evt.decision ? ` · ${evt.decision === 'refus' ? `refus (${echapper(evt.regles.join(', '))})` : `accord${evt.regles?.length ? ` (${echapper(evt.regles.join(', '))})` : ''}`}` : ''}`;
       break;
     case 'taches':
       classe = 'taches';
