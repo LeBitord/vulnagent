@@ -58,6 +58,15 @@ const regles = [
     motif: /(?:\+33[ .]?[1-9]|\b0[1-9])(?:[ .-]?\d{2}){4}\b/g,
   },
   {
+    id: 'nom-machine',
+    libelle: 'Nom de machine',
+    // Trois formes : un nom annoncé (« hostname: … »), un nom dans un domaine interne (« pc12.corp.local »),
+    // un nom de convention d'entreprise (préfixe de rôle et numéro : « srv-web01 », « DC01 », « PC-COMPTA-12 »).
+    // Le numéro final a 2 ou 3 chiffres : « web3 » ou « vm2 » (paquets npm) et « Server 2019 » passent.
+    motif:
+      /\b(?:host ?name|computer ?name|fqdn|nom d['’]h[ôo]te|nom de (?:la )?machine)\s*[:=]\s*[^\s,;]+|\b[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)*\.(?:local|lan|corp|internal|intra|intranet|localdomain|home\.arpa)\b|\b(?:srv|serveur|server|dc|ad|sql|db|web|app|pc|ws|wks|lt|vm|nas|fw|esxi?|hv|rds|exch|mail|file|print|proxy|prx|host)(?:[-_]?[a-z]+)*[-_]?\d{2,3}\b/gi,
+  },
+  {
     id: 'adresse-ip',
     libelle: 'Adresse IP',
     // Une version à quatre nombres (« 1.2.3.4 ») ressemble à une adresse IP : on ignore celles qu'un

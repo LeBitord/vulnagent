@@ -77,7 +77,7 @@ Mesures et méthode : [docs/benchmark.md](docs/benchmark.md).
 
 ## Sécurité et confidentialité
 
-- **Refus avant envoi** : l'inventaire est examiné *avant* d'être transmis à une IA (adresses IP, mots de passe,
+- **Refus avant envoi** : l'inventaire est examiné *avant* d'être transmis à une IA (adresses IP, noms de machines, mots de passe,
   jetons, clés privées, courriels, téléphones, IBAN, cartes, numéros de sécurité sociale). S'il en contient, il est
   refusé, rien n'est enregistré, et l'utilisateur voit quelle ligne pose problème (extrait masqué).
 - **Seconde barrière** : le hook `garde` refait ce contrôle sur chaque appel d'outil des agents, et l'outil

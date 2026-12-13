@@ -22,6 +22,17 @@ test('refuse une adresse IP', () => {
   assert.deepEqual(regles('10.0.0.1:8080'), ['adresse-ip']);
 });
 
+test('refuse un nom de machine', () => {
+  for (const t of ['srv-web01 10.20.30.40', 'DC01', 'PC-COMPTA-12', 'sql02 sous SQL Server 2019', 'hostname: bastion', 'nom de machine = PORTABLE-ALICE', 'intranet.corp.local', 'pc12.lan']) {
+    assert.ok(regles(t).includes('nom-machine'), t);
+  }
+});
+
+test('les paquets et produits ne sont pas pris pour des machines', () => {
+  const inventaire = ['web3@1.10.0', 'vm2 3.9.17', 'Windows Server 2019', 'SQL Server 2022', 'app-root-path 3.1.0', 'db-migrate 0.11.13', 'pc-ble-driver 4.1.4', 'host-validation 2.0.1', 'express-session 1.17.0'].join('\n');
+  assert.deepEqual(detecter(inventaire), []);
+});
+
 test('refuse un mot de passe et une adresse avec identifiants', () => {
   assert.ok(regles('password=Hunter22').includes('mot-de-passe'));
   assert.ok(regles('mot de passe : azerty123').includes('mot-de-passe'));

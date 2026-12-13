@@ -35,7 +35,7 @@ let debut = null;
 let minuteur = null;
 const euros = (n, d = 2) => `${n.toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d })} $`;
 const annoncer = (texte) => { $('#annonce').textContent = texte; };
-const ETATS = { attente: 'en attente', 'en-cours': 'en cours…', fini: 'terminé' };
+const ETATS = { attente: 'en attente', 'en-cours': 'en cours…', fini: 'terminé', saute: 'non utilisée' };
 const pluriel = (n, mot) => `${n} ${mot}${n > 1 ? 's' : ''}`;
 let flux = null;
 let stats = {};
@@ -128,6 +128,9 @@ function ajouterAuFil(evt) {
       break;
     case 'hook':
       stat(evt.agent).hooks++;
+      // Les sous-agents tournent en arrière-plan : leur début et leur fin réels sont ces deux hooks.
+      if (evt.evenement === 'SubagentStart') stat(evt.agent).etat = 'en-cours';
+      if (evt.evenement === 'SubagentStop') stat(evt.agent).etat = 'fini';
       classe = 'hook';
       quoi = `<span class="etiquette ${evt.decision === 'refus' ? 'refus' : 'hook'}">hook ${echapper(evt.hook)}</span>${echapper(evt.evenement)}${evt.outil ? ` · ${echapper(evt.outil)}` : ''}${evt.decision ? ` · ${evt.decision === 'refus' ? `refus (${echapper(evt.regles.join(', '))})` : 'accord'}` : ''}`;
       break;
@@ -140,6 +143,8 @@ function ajouterAuFil(evt) {
       break;
     case 'fin':
       if (stats.orchestrateur) stats.orchestrateur.etat = 'fini';
+      // Une étape jamais lancée (l'orchestrateur peut sauter l'inventaire d'une liste déjà propre) ne reste pas « en attente ».
+      if (evt.statut === 'fini') AGENTS.forEach((a) => { if (stat(a.id).etat === 'attente') stat(a.id).etat = 'saute'; });
       qui = 'vulnagent';
       quoi = `<span class="etiquette ${evt.statut === 'fini' ? 'taches' : 'refus'}">fin</span>${evt.statut === 'fini' ? 'rapport prêt' : `échec : ${echapper(evt.erreur ?? '')}`}${evt.duree_ms ? ` · ${Math.round(evt.duree_ms / 1000)} s` : ''}${evt.tours ? ` · ${pluriel(evt.tours, 'tour')}` : ''}${evt.cout_usd != null ? ` · ${euros(evt.cout_usd, 3)} (équivalent API)` : ''}`;
       annoncer(evt.statut === 'fini' ? 'Analyse terminée, rapport prêt.' : 'Analyse en échec.');

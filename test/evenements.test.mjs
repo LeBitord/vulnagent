@@ -62,3 +62,13 @@ test('sans ligne Répartition, la réponse de l’orchestrateur est gardée', ()
   ].flatMap(traduire);
   assert.equal(evts.at(-1).rapport, '# Rapport');
 });
+
+test('un sous-agent lancé en arrière-plan n’est pas terminé à son lancement', () => {
+  const traduire = creerTraducteur();
+  const lance = {
+    type: 'user',
+    message: { content: [{ type: 'tool_result', tool_use_id: 'a1', content: [{ type: 'text', text: 'Async agent launched successfully.\nagentId: a3f9 (internal ID)' }] }] },
+  };
+  const evts = [assistant([{ type: 'tool_use', id: 'a1', name: 'Agent', input: { subagent_type: 'recherche', description: 'Rechercher' } }]), lance].flatMap(traduire);
+  assert.deepEqual(evts.map((e) => e.type), ['agent_debut']);
+});
