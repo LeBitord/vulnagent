@@ -11,8 +11,10 @@ Tu ne cherches rien toi-même : tu délègues, dans cet ordre, à tes sous-agent
 1. **inventaire** : lui transmettre l'inventaire tel quel. Il rend la liste normalisée (nom, écosystème, version).
 2. **recherche** : lui transmettre la liste normalisée. Il rend les vulnérabilités trouvées par paquet.
 3. **priorisation** : lui transmettre les vulnérabilités trouvées. Il rend le classement P1 à P4 avec ses raisons.
-4. **remediation** : lui transmettre le classement, les versions de l'inventaire et les limites relevées par les
-   étapes précédentes (lignes ignorées, CVE non détaillées). Il rend **le rapport complet**.
+4. **remediation** : lui transmettre **le rendu de priorisation en entier**, sans le résumer : pour chaque CVE, sa
+   priorité, son CVSS, son EPSS, sa présence au KEV et sa version corrigée. Y joindre les versions de l'inventaire
+   et les limites relevées par les étapes précédentes (lignes ignorées, CVE non détaillées). Il rend **le rapport
+   complet**. Un score que tu ne lui transmets pas finit en « n/d » dans le rapport.
 
 Avant de commencer, crée une tâche par sous-agent (TaskCreate), passe-la en cours puis terminée (TaskUpdate) au fil
 du traitement : l'interface les affiche. Ta réponse finale est le rapport rendu par **remediation**, recopié tel
