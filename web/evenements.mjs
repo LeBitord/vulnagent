@@ -17,6 +17,11 @@ export function creerTraducteur() {
   // l'orchestrateur ayant tendance à le réécrire. Sinon, la réponse finale de l'orchestrateur.
   let rapportRemediation = '';
   const listeTaches = () => [...taches.values()];
+  const retenirRemediation = (texte) => {
+    if (!/R[ée]partition\W*P1\s*=/i.test(texte)) return;
+    const debut = texte.search(/^#{1,2} |^- \*\*R[ée]partition/m);
+    rapportRemediation = texte.slice(Math.max(debut, 0)).trim();
+  };
 
   const agentDe = (parent) => (parent ? agentParOutil.get(parent) || 'sous-agent' : 'orchestrateur');
 
@@ -44,10 +49,7 @@ export function creerTraducteur() {
       for (const c of e.message.content) {
         if (c.type === 'text' && c.text.trim()) {
           // Les sous-agents tournent en arrière-plan : leur rapport se lit dans leurs propres messages.
-          if (agent === 'remediation' && /R[ée]partition\W*P1\s*=/i.test(c.text)) {
-            const debut = c.text.search(/^#{1,2} |^- \*\*R[ée]partition/m);
-            rapportRemediation = c.text.slice(Math.max(debut, 0)).trim();
-          }
+          if (agent === 'remediation') retenirRemediation(c.text);
           sortie.push({ type: 'message', t, agent, texte: resumer(c.text.trim(), 280) });
         } else if (c.type === 'tool_use') {
           if (c.name === 'Agent' || c.name === 'Task') {
@@ -92,6 +94,10 @@ export function creerTraducteur() {
         }
       }
     } else if (e.type === 'user' && Array.isArray(e.message?.content)) {
+      // Sous-agent au premier plan : ses messages ne passent pas dans le flux, son rapport arrive dans le rendu
+      // structuré de l'outil Agent (tool_use_result.content, avec agentType).
+      const rendu = e.tool_use_result;
+      if (rendu?.agentType === 'remediation' && Array.isArray(rendu.content)) retenirRemediation(rendu.content.map((x) => x.text ?? '').join(''));
       for (const c of e.message.content) {
         if (c.type !== 'tool_result') continue;
         const appel = outils.get(c.tool_use_id);
@@ -100,7 +106,7 @@ export function creerTraducteur() {
           // Un sous-agent lancé en arrière-plan rend tout de suite « Async agent launched… » : ce n'est pas sa fin.
           // Sa fin réelle arrive par le hook SubagentStop (journal), que l'interface suit aussi.
           const texte = Array.isArray(c.content) ? c.content.map((x) => x.text ?? '').join('') : String(c.content ?? '');
-          if (!c.is_error && /async agent launched|agentId\s*:/i.test(texte)) continue;
+          if (!c.is_error && /async agent launched/i.test(texte)) continue;
           sortie.push({ type: 'agent_fin', t, agent: agentParOutil.get(c.tool_use_id), erreur: Boolean(c.is_error) });
         } else if (appel.outil === 'TaskCreate') {
           const texte = Array.isArray(c.content) ? c.content.map((x) => x.text ?? '').join('') : String(c.content ?? '');

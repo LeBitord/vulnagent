@@ -72,3 +72,19 @@ test('un sous-agent lancé en arrière-plan n’est pas terminé à son lancemen
   const evts = [assistant([{ type: 'tool_use', id: 'a1', name: 'Agent', input: { subagent_type: 'recherche', description: 'Rechercher' } }]), lance].flatMap(traduire);
   assert.deepEqual(evts.map((e) => e.type), ['agent_debut']);
 });
+
+test('le rapport d’un remediation au premier plan est repris du rendu de l’outil Agent', () => {
+  const traduire = creerTraducteur();
+  const rapport = '## 1. Synthèse\n\n- **Répartition :** P1 = 0, P2 = 4, P3 = 7, P4 = 0\n- 11 vulnérabilités.';
+  const evts = [
+    assistant([{ type: 'tool_use', id: 'r1', name: 'Agent', input: { subagent_type: 'remediation', description: 'Plan' } }]),
+    {
+      type: 'user',
+      message: { content: [{ type: 'tool_result', tool_use_id: 'r1', content: [{ type: 'text', text: `[Subagent hand-back]\n  ${rapport}\nagentId: a20 ` }] }] },
+      tool_use_result: { status: 'completed', agentType: 'remediation', agentId: 'a20', content: [{ type: 'text', text: rapport }] },
+    },
+    { type: 'result', subtype: 'success', is_error: false, result: '# Rapport réécrit par l’orchestrateur' },
+  ].flatMap(traduire);
+  assert.deepEqual(evts.map((e) => e.type), ['agent_debut', 'agent_fin', 'fin']);
+  assert.equal(evts.at(-1).rapport, rapport);
+});
