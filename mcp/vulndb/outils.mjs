@@ -20,7 +20,7 @@ export function creerServeurMcp({ dossierCache = process.env.VULNAGENT_CACHE || 
     {
       title: 'Vulnérabilités de paquets (OSV.dev)',
       description:
-        "Vulnérabilités connues de paquets précis, par écosystème et version exacte. Renvoie pour chaque paquet les identifiants, CVE, résumé, vecteur CVSS et versions corrigées. À utiliser d'abord pour tout paquet d'un écosystème connu.",
+        "Vulnérabilités connues de paquets précis, par écosystème et version exacte. Renvoie pour chaque paquet les identifiants, CVE, résumé, CVSS (score de base CVSS 3 calculé depuis le vecteur, gravité, vecteur) et versions corrigées. À utiliser d'abord pour tout paquet d'un écosystème connu.",
       inputSchema: {
         paquets: z
           .array(z.object({ nom: z.string().min(1), ecosysteme: z.enum(ECOSYSTEMES), version: z.string().min(1) }))
