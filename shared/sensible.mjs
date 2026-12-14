@@ -23,7 +23,8 @@ const regles = [
     id: 'mot-de-passe',
     libelle: 'Mot de passe ou secret en clair',
     motif:
-      /\b(?:password|passwd|pwd|mot[ _-]?de[ _-]?passe|mdp|secret|api[_-]?key|apikey|token|access[_-]?key)\s*[:=]\s*["']?[^\s"']{3,}/gi,
+      // Jusqu'à trois mots entre le mot-clé et la valeur : « mot de passe admin : … », « password is … ».
+      /\b(?:password|passwd|pwd|mot[ _-]?de[ _-]?passe|mdp|secret|api[_-]?key|apikey|token|access[_-]?key)(?:[ \t]+[\p{L}\d_.@-]{1,30}){0,3}?(?:\s*[:=]|[ \t]+(?:is|est|vaut))\s*["']?[^\s"']{3,}/giu,
   },
   {
     id: 'url-identifiants',
