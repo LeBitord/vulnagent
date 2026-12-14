@@ -4,6 +4,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { detecter } from '../../shared/sensible.mjs';
+import { gravite, scoreCvss3 } from './cvss.mjs';
 
 const OSV = 'https://api.osv.dev/v1';
 const NVD = 'https://services.nvd.nist.gov/rest/json/cves/2.0';
@@ -56,14 +57,43 @@ function versionsCorrigees(vuln) {
   return [...fixes].slice(0, 5);
 }
 
+/**
+ * Ordre de lecture des fiches OSV : chacun son tour entre paquets, pour qu'un paquet très touché (Django : 66
+ * entrées) ne prenne pas toute la limite et ne laisse aux autres que des identifiants sans CVE ni version corrigée.
+ * Dans un paquet, les avis GHSA d'abord : les doublons PYSEC n'ont souvent pas de vecteur CVSS.
+ */
+function ordreDetails(resultats) {
+  const files = resultats.map((r) =>
+    (r?.vulns || []).map((v) => v.id).sort((a, b) => Number(/^PYSEC-/.test(a)) - Number(/^PYSEC-/.test(b))),
+  );
+  const ordre = [];
+  const vus = new Set();
+  for (let rang = 0; files.some((f) => rang < f.length); rang++) {
+    for (const f of files) {
+      if (rang >= f.length || vus.has(f[rang])) continue;
+      vus.add(f[rang]);
+      ordre.push(f[rang]);
+    }
+  }
+  return ordre;
+}
+
+/** Score CVSS 3 d'une fiche OSV, calculé depuis son vecteur (OSV ne donne pas le score). */
+function cvssOsv(d) {
+  for (const s of d.severity || []) {
+    if (!/^CVSS_V3$/.test(s.type)) continue;
+    const score = scoreCvss3(s.score);
+    if (score != null) return { score, gravite: gravite(score), vecteur: s.score };
+  }
+  return null;
+}
+
 /** OSV : vulnérabilités connues de paquets précis (nom, écosystème, version). */
 export async function osvRechercher(paquets, { fetchFn = fetch, maxDetails = 60 } = {}) {
   const queries = paquets.map((p) => ({ package: { name: p.nom, ecosystem: p.ecosysteme }, version: p.version }));
   const lot = await json(fetchFn, `${OSV}/querybatch`, { method: 'POST', body: JSON.stringify({ queries }) });
-  const ids = new Set();
-  (lot.results || []).forEach((r) => (r.vulns || []).forEach((v) => ids.add(v.id)));
   const details = new Map();
-  for (const id of [...ids].slice(0, maxDetails)) {
+  for (const id of ordreDetails(lot.results || []).slice(0, maxDetails)) {
     try {
       details.set(id, await json(fetchFn, `${OSV}/vulns/${encodeURIComponent(id)}`));
     } catch {
@@ -78,10 +108,11 @@ export async function osvRechercher(paquets, { fetchFn = fetch, maxDetails = 60 
         cve: [id, ...(d.aliases || [])].filter((a) => CVE.test(a)),
         resume: d.summary || (d.details || '').slice(0, 300),
         severite: (d.severity || []).map((s) => `${s.type} ${s.score}`),
+        cvss: cvssOsv(d),
         versions_corrigees: versionsCorrigees(d),
       };
     });
-    return { ...p, nb_vulnerabilites: vulns.length, vulnerabilites: vulns, tronque: ids.size > maxDetails };
+    return { ...p, nb_vulnerabilites: vulns.length, vulnerabilites: vulns, tronque: vulns.some((v) => !details.has(v.id)) };
   });
 }
 
