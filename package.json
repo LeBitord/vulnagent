@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "description": "Application multi-agent de gestion des vulnérabilités (projet du cours de prompt engineering)",
+  "author": "Arthur Gacon, Ismaël Villaldea, Antonin Larpin",
   "type": "module",
   "engines": {
     "node": ">=22"

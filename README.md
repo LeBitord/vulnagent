@@ -3,7 +3,9 @@
 Application multi-agent de **gestion des vulnérabilités** : vous déposez l'inventaire logiciel d'un système, des
 agents IA cherchent ses vulnérabilités connues, les priorisent et rédigent le plan de correction.
 
-Projet individuel du cours de prompt engineering (thème « VulnAgent »).
+Projet de groupe du cours de prompt engineering (thème « VulnAgent »).
+
+**Auteurs** : Arthur Gacon, Ismaël Villaldea et Antonin Larpin.
 
 Image Docker : [`lebitord/vulnagent`](https://hub.docker.com/r/lebitord/vulnagent) (`1.0` = V1, `2.0` = V2 mesurée, `latest`).
 
