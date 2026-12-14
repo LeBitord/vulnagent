@@ -39,6 +39,17 @@ test('refuse un mot de passe et une adresse avec identifiants', () => {
   assert.ok(regles('postgres://admin:s3cret@db/prod').includes('url-identifiants'));
 });
 
+test('refuse un mot de passe séparé de son mot-clé par quelques mots', () => {
+  for (const ligne of ['mot de passe admin : Azerty123!', 'admin password is Azerty123!', 'mot de passe du compte sa = Azerty123!', 'le mot de passe est Azerty123!']) {
+    assert.ok(regles(ligne).includes('mot-de-passe'), ligne);
+  }
+});
+
+test('les paquets dont le nom contient token, secret ou passport passent', () => {
+  const inventaire = ['jsonwebtoken@9.0.0', 'token-types: 5.0.1', '"token-types": "^5.0.1",', 'secret-handshake 1.1.20', 'passport-local@1.0.0', 'mdp-utils 2.0.0'].join('\n');
+  assert.deepEqual(detecter(inventaire), []);
+});
+
 test('refuse les jetons et les clés', () => {
   assert.ok(regles('AKIAABCDEFGHIJKLMNOP').includes('jeton-cloud'));
   assert.ok(regles('ghp_' + 'a'.repeat(36)).includes('jeton-cloud'));
